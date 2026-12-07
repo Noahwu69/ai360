@@ -30,8 +30,31 @@ def _fail(status, *, request_id=None, reason=None):
     return result
 
 
+def _blocked_answer(answer, evaluated, details, state, *, store, stable_id, event_id,
+                    tool_name, resource, operation_context, approval_rejection):
+    """未执行的请求：review 生成待审记录；凭审批被拒的给出明确原因码。"""
+    if approval_rejection is not None:
+        from approval_workflow import RESULT_MESSAGES
+        return answer(evaluated.decision, approval_rejection.lower(),
+                      reason=RESULT_MESSAGES.get(approval_rejection, evaluated.reason))
+    if evaluated.decision != "review" or state != "BLOCKED":
+        return answer(evaluated.decision, "blocked", reason=evaluated.reason)
+    from approval_workflow import create_pending_approval
+    try:
+        approval_id = create_pending_approval(
+            store, review_request_id=stable_id, review_event_id=event_id,
+            operation_context=operation_context, tool_name=tool_name, resource=resource,
+            decision_details=details)
+    except Exception:
+        # 没有审批入口不等于可以执行：请求仍是 BLOCKED 终态。
+        return answer("review", "approval_store_unavailable", reason=evaluated.reason)
+    return answer("review", "approval_pending", reason=evaluated.reason,
+                  approval_id=approval_id)
+
+
 def execute_request(agent_id, tool_name, resource=None, *, event_id=None,
-                    correlation_id=None, store=None, request_id=None, operation_context=None):
+                    correlation_id=None, store=None, request_id=None, operation_context=None,
+                    approval_id=None):
     """Enforce SQLite on ALL callers, including legacy function name.
 
     The trusted caller must provide a stable request_id for a direct request,
@@ -55,6 +78,11 @@ def execute_request(agent_id, tool_name, resource=None, *, event_id=None,
            (not isinstance(value, str) or _LINK_ID.fullmatch(value) is None)
            for value in (event_id, correlation_id, request_id)):
         return _fail("invalid_event_link")
+    if approval_id is not None:
+        from approval_workflow import valid_approval_id
+        # 审批编号只是引用，格式不对直接拒绝；能否执行由库内绑定决定。
+        if not valid_approval_id(approval_id):
+            return _fail("invalid_approval_reference", request_id=request_id)
     try:
         from execution_runtime import require_runtime_store
         from sqlite_store import SQLiteSecurityStore
@@ -70,12 +98,13 @@ def execute_request(agent_id, tool_name, resource=None, *, event_id=None,
     return _execute_sqlite_request(
         agent_id, tool_name, resource, event_id=event_id,
         correlation_id=correlation_id, store=repository, request_id=request_id,
-        operation_context=operation_context
+        operation_context=operation_context, approval_id=approval_id
     )
 
 
 def _execute_sqlite_request(agent_id, tool_name, resource, *, event_id,
-                            correlation_id, store, request_id, operation_context):
+                            correlation_id, store, request_id, operation_context,
+                            approval_id=None):
     """Trusted in-process SQLite execution path, without JSONL dual-write."""
     if event_id is not None:
         stable_id = "evt:" + hashlib.sha256(event_id.encode("utf-8")).hexdigest()
@@ -141,12 +170,49 @@ def _execute_sqlite_request(agent_id, tool_name, resource, *, event_id,
     payload = {"agent_id": agent_id, "tool_name": tool_name,
                "resource": resource, "correlation_id": correlation_id,
                "decision": details}
-    try:
-        state = store.register_and_claim_operation(
-            stable_id, payload, evaluated.decision, operation_context,
-            event_id=event_id, decision_details=details)
-    except Exception:
-        return answer("deny", "persistence_failed", audit_saved=False)
+    # 真审批（TC260-PG-20266A 8 g 二次确认）：执行请求总是先按当前策略重新判定。
+    # 只有当前判定仍为 review、且审批的绑定/状态/有效期/策略指纹全部匹配时，
+    # 本请求才以 allow 登记，审批在同一事务里被消费。
+    effective = evaluated.decision
+    approval_rejection = None
+    state = None
+    if approval_id is not None and evaluated.decision == "review":
+        from approval_workflow import ApprovalGuard
+        guard = ApprovalGuard(approval_id, operation_context, tool_name=tool_name,
+                              resource=resource, request_id=stable_id,
+                              policy_fingerprint=evaluated.policy_fingerprint)
+        approved = {**details, "decision": "allow", "policy_decision": "review",
+                    "approval": {"version": 1, "approval_id": approval_id}}
+        try:
+            state = store.register_and_claim_operation(
+                stable_id, {**payload, "decision": approved}, "allow", operation_context,
+                event_id=event_id, decision_details=approved, approval_guard=guard)
+        except Exception:
+            return answer("deny", "persistence_failed", audit_saved=False)
+        if state.startswith("APPROVAL_REJECTED:"):
+            approval_rejection, state = state.split(":", 1)[1], None
+        else:
+            effective = "allow"
+    elif approval_id is not None and evaluated.decision in ("deny", "restrict"):
+        # 策略已收紧：发起方自己的审批作废并入审计；本次按当前策略拦截。
+        from approval_workflow import invalidate_for_policy
+        try:
+            approval_rejection = invalidate_for_policy(
+                store, approval_id, operation_context, request_id=stable_id,
+                current_decision=evaluated.decision)
+        except Exception:
+            approval_rejection = "APPROVAL_STORE_UNAVAILABLE"
+    # 当前策略已直接 allow 时不需要审批：按普通请求执行，审批保持原状。
+    if state is None:
+        recorded = details if approval_rejection is None else {
+            **details, "approval_check": {"approval_id": approval_id,
+                                          "reason_code": approval_rejection}}
+        try:
+            state = store.register_and_claim_operation(
+                stable_id, {**payload, "decision": recorded}, evaluated.decision,
+                operation_context, event_id=event_id, decision_details=recorded)
+        except Exception:
+            return answer("deny", "persistence_failed", audit_saved=False)
 
     if state == "OPERATION_DUPLICATE":
         return answer("deny", "duplicate_operation", execution_outcome="unknown")
@@ -161,8 +227,11 @@ def _execute_sqlite_request(agent_id, tool_name, resource, *, event_id,
                       else "unknown")
         return answer("deny", "duplicate_request", stored_state=state,
                       execution_outcome=historical)
-    if evaluated.decision != "allow":
-        return answer(evaluated.decision, "blocked", reason=evaluated.reason)
+    if effective != "allow":
+        return _blocked_answer(answer, evaluated, details, state, store=store,
+                               stable_id=stable_id, event_id=event_id, tool_name=tool_name,
+                               resource=resource, operation_context=operation_context,
+                               approval_rejection=approval_rejection)
 
     # CLAIMED is already committed by SQLite in the SAME transaction as
     # business operation leader registration, request decision and audit.

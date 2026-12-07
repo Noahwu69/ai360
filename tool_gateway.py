@@ -208,6 +208,10 @@ class ToolGateway:
             validated = validate_event(new_event, self._events)
             context = ProcessingContext("local_simulator", binding.source_id, "agent", binding.principal_id,
                                         operation_context=op)
+            if intent.approval_id is not None:
+                # 凭审批重新发起：编号随可信上下文传给执行器，在库内逐项核对。
+                from dataclasses import replace as _with_approval
+                context = _with_approval(context, approval_id=intent.approval_id)
             outcome = process_secure_event(validated.to_dict(), context, registry=self._events, store=self._store, operation_context=op)
             if not isinstance(outcome, dict):
                 raise ValueError("invalid processing result")
