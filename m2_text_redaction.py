@@ -11,6 +11,7 @@ from m1_text_classification import (
     _contains_labeled_private_key, github_token_spans, contact_spans,
     is_python_function_source,
 )
+from dlp_normalization import detection_view
 from m2_csv_attachment import CSV_REDACTED_FILENAME
 from m2_tsv_attachment import TSV_REDACTED_FILENAME
 
@@ -40,6 +41,9 @@ def scan_redaction(text):
     if type(text) is not str or not text.strip() or len(text) > 2048:
         raise ValueError('invalid input')
     text.encode('utf-8')
+    # Detect on the normalized view; replace the mapped original spans below.
+    view = detection_view(text)
+    original, text = text, view.text
     spans = []
     start = None
     label = None
@@ -91,6 +95,8 @@ def scan_redaction(text):
         raise ValueError('no supported sensitive content')
     if is_python_function_source(text):
         raise ValueError('unsupported source redaction')
+    spans = view.map_spans(spans)
+    text = original
     pieces = []
     cursor = 0
     for start, end, replacement in spans:
@@ -102,7 +108,26 @@ def scan_redaction(text):
     candidate = ''.join(pieces)
     if not candidate.strip() or len(candidate) > 2048:
         raise ValueError('invalid replacement')
+    if residual_sensitive(candidate):
+        raise ValueError('sensitive content remains after redaction')
     return candidate, len(spans)
+
+
+def residual_sensitive(candidate):
+    """Fail closed when the redacted text would still be blocked as sensitive.
+
+    The classifier sees both the original and the normalized view, so content
+    found only in one of them (or a format the redactor does not rewrite, such
+    as a truncated or DSA/PGP private key) stops the preview instead of leaking.
+    The restricted marker is left to the submission policy, as before.
+    """
+    from m1_text_classification import _classify_worker
+
+    class _Result:
+        value = 0
+    result = _Result()
+    _classify_worker(result, candidate)
+    return result.value not in (1, 2)
 
 
 def _scan_worker(buffer, length, count, text):

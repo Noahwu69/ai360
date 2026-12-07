@@ -263,7 +263,7 @@ def is_python_function_source(text):
                for block in _markdown_python_blocks(text))
 
 
-def _classify_worker(result, text, *, table_content=False):
+def _classify_worker(result, text, *, table_content=False, _exact=False):
     if type(text) is tuple:
         try:
             import base64
@@ -288,6 +288,17 @@ def _classify_worker(result, text, *, table_content=False):
                                  if v in outcomes), 1)
         except Exception:
             result.value = 0
+        return
+    if not _exact:
+        # Exact grammars run on the original text and on its normalized detection
+        # view (zero-width/format characters, NFKC, homoglyphs, entity/percent/
+        # base64 wrapping, split digits/tokens); the most restrictive code wins.
+        from dlp_normalization import classify_with_views
+
+        def exact(candidate):
+            _classify_worker(result, candidate, table_content=table_content, _exact=True)
+            return result.value
+        result.value = classify_with_views(exact, text)
         return
     if _contains_pkcs8_private_key(text):
         result.value = 3
