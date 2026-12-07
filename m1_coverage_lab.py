@@ -59,8 +59,11 @@ def _source_version():
         raise ValueError("invalid Git revision")
     fingerprint = hashlib.sha256()
     for name in VERSION_FILES:
+        path = ROOT / name
         fingerprint.update(name.encode("ascii") + b"\0")
-        fingerprint.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
+        # Optional files (e.g. unpublished test modules) are fingerprinted as absent
+        # instead of aborting the whole verification run.
+        fingerprint.update(hashlib.sha256(path.read_bytes()).digest() if path.is_file() else b"absent")
     return baseline, fingerprint.hexdigest()
 
 
