@@ -49,10 +49,87 @@ def _json(raw):
     return json.loads(raw.decode('utf-8'), object_pairs_hook=_pairs)
 
 
-def load_cases():
-    value = _json(SUITE_PATH.read_bytes())
-    require(value['format_version'] == 1, 'unsupported demo suite')
+_SUITE_KEYS = {'format_version', 'samples', 'cases', 'scopes'}
+_SUITE_SCOPES = ('text_only', 'text_and_txt')
+_CASE_ID = re.compile(r'[a-z][a-z0-9_]{0,63}')
+# Categories impact_cases() can predict; others would only fail late, mid-demo.
+_CATEGORIES = ('unmatched', 'rsa_private_key')
+# The host writes exactly these two TXT samples and its receivers accept no other name.
+_ATTACHMENT_FILES = {'normal': 'control.txt', 'private': 'restricted.txt'}
+
+
+def _suite_error(reason):
+    raise DemoVerificationError('演示样例文件 ' + SUITE_PATH.name + ' 无效：' + reason
+                                + '。请运行 python m2_demo_cases_build.py --write 重新生成。')
+
+
+def _check_suite(value):
+    """Validate the fixed suite shape every consumer (wizard, verifier, dashboard) relies on."""
+    def check(condition, reason):
+        if not condition:
+            _suite_error(reason)
+
+    check(type(value) is dict and _SUITE_KEYS <= set(value) <= _SUITE_KEYS | {'description'},
+          '顶层字段应为 format_version、samples、cases、scopes')
+    check(type(value['format_version']) is int and value['format_version'] == 1, '不支持的 format_version')
+    check(type(value.get('description', '')) is str, 'description 应为字符串')
+    samples = value['samples']
+    check(type(samples) is dict and set(samples) == set(_ATTACHMENT_FILES), 'samples 应恰好包含 normal 与 private')
+    for name, text in samples.items():
+        # Same bounds as a text submission and a single TXT attachment; the operator
+        # copies these strings, so leading/trailing whitespace and CR are refused.
+        check(type(text) is str and 0 < len(text) <= 2048 and text.strip() == text and '\r' not in text
+              and len(text.encode('utf-8')) <= 8192, '样本 ' + name + ' 应为非空、首尾无空白且不含 CR 的文本')
+    cases = value['cases']
+    check(type(cases) is list and 0 < len(cases) <= 32, 'cases 应为非空列表')
+    by_id = {}
+    for case in cases:
+        check(type(case) is dict and type(case.get('id')) is str and _CASE_ID.fullmatch(case['id']),
+              '样例 id 格式错误')
+        name = case['id']
+        check(name not in by_id, '样例 id 重复：' + name)
+        kind = case.get('kind')
+        check(kind in ('text', 'attachment'), name + ' 的 kind 应为 text 或 attachment')
+        fields = {'id', 'kind', 'app_id', 'sample', 'category'} | ({'filename'} if kind == 'attachment' else set())
+        check(set(case) == fields, name + ' 的字段应为 ' + '、'.join(sorted(fields)))
+        check(case['app_id'] in ('app-a', 'app-b'), name + ' 的 app_id 应为 app-a 或 app-b')
+        check(type(case['sample']) is str and case['sample'] in samples, name + ' 引用了不存在的样本')
+        check(type(case['category']) is str and case['category'] in _CATEGORIES, name + ' 的 category 不受支持')
+        # The verifier and dashboard treat exactly the "private" sample as restricted.
+        check((case['sample'] == 'private') == (case['category'] != 'unmatched'),
+              name + ' 的 category 与样本不一致')
+        if kind == 'attachment':
+            check(case['filename'] == _ATTACHMENT_FILES[case['sample']],
+                  name + ' 的 filename 应为 ' + _ATTACHMENT_FILES[case['sample']])
+        by_id[name] = case
+    scopes = value['scopes']
+    check(type(scopes) is dict and set(scopes) == set(_SUITE_SCOPES), 'scopes 应恰好包含 text_only 与 text_and_txt')
+    for scope, ids in scopes.items():
+        check(type(ids) is list and ids and all(type(i) is str and i in by_id for i in ids)
+              and len(set(ids)) == len(ids), scope + ' 应列出不重复且已定义的样例 id')
+    check(all(by_id[i]['kind'] == 'text' for i in scopes['text_only']), 'text_only 不能包含附件样例')
     return value
+
+
+def load_cases():
+    try:
+        raw = SUITE_PATH.read_bytes()
+    except FileNotFoundError:
+        raise DemoVerificationError('缺少演示样例文件 ' + SUITE_PATH.name + '（应与 ' + Path(__file__).name
+                                    + ' 位于同一目录）。请从仓库重新检出，或运行 python m2_demo_cases_build.py'
+                                    ' --write 生成。') from None
+    except OSError as exc:
+        raise DemoVerificationError('无法读取演示样例文件 ' + SUITE_PATH.name + '。') from exc
+    try:
+        value = _json(raw)
+    except DemoVerificationError:
+        _suite_error('文件过大或含重复字段')
+    except (UnicodeError, ValueError, RecursionError):
+        _suite_error('不是有效的 UTF-8 JSON')
+    try:
+        return _check_suite(value)
+    except (KeyError, TypeError, AttributeError):
+        _suite_error('缺少必需字段或类型错误')
 
 
 def _lines(path):

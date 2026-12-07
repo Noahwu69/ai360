@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import time
 from typing import NamedTuple
 
@@ -12,7 +13,8 @@ from m1_browser_lab import TOOL, evaluate_submission_policy, is_restricted_class
 from m1_text_classification import ClassificationOutcome
 from m2_demo_audit_snapshot import FINAL_REPORT_NAME
 from m2_demo_host import DemoHost, DemoError, EMPLOYEE, NORMAL, RESTRICTED, _U01_RUN_PATTERN, _safe_path
-from m2_demo_verify import load_cases
+from m2_demo_verify import DemoVerificationError, load_cases
+from m2_policy_release import PolicyError, ReleaseStore
 from security_decision_service import evaluate_security_request
 
 
@@ -331,10 +333,61 @@ def run(edge):
         return 1
 
 
-def main():
-    if len(sys.argv)!=2:
+def preflight():
+    """Check the fixed suite before any host, release or browser exists."""
+    suite = load_cases()
+    if suite['samples'] != {'normal': NORMAL, 'private': RESTRICTED}:
+        raise DemoVerificationError('演示样例文件与本机演示宿主的合成样本不一致；'
+                                    '请运行 python m2_demo_cases_build.py --write 重新生成。')
+    return suite
+
+
+def expected_action(spec, template):
+    """The disposition m2_demo_verify will require for one suite case."""
+    return 'deny' if spec['sample'] == 'private' or (spec['app_id'] == 'app-b' and template == 'a_only') else 'allow'
+
+
+def self_check():
+    """Cross-platform dry run: suite, templates and predictions, without host or browser."""
+    suite = preflight()
+    specs = {case['id']: case for case in suite['cases']}
+    print('AI 360 U01 离线自检：不启动浏览器、接收端或策略服务。')
+    print(f"样例文件校验通过：{len(suite['cases'])} 个合成样例。")
+    for template, template_label in (('a_only', '仅 A 允许'), ('all_allow', 'A 与 B 均允许')):
+        with tempfile.TemporaryDirectory(prefix='ai360-u01-check-') as temporary:
+            store = ReleaseStore(temporary)
+            store.initialize()
+            preview = store.preview(template=template)
+        for scope, scope_label in (('text_only', '仅文本'), ('text_and_txt', '文本及单个 UTF-8 TXT')):
+            print(f'模板：{template_label}｜范围：{scope_label}')
+            for case in impact_cases(preview, scope):
+                if case.action != expected_action(specs[case.id], template):
+                    raise DemoVerificationError(f'样例 {case.id} 的策略预测与封存核验要求不一致。')
+                print(f"  预测 {case.label}｜{'允许' if case.action == 'allow' else '阻断'}｜{case.reason}")
+    print('自检通过：预测与封存核验要求一致。')
+    return 0
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else list(argv)
+    if args == ['--check']:
+        try:
+            return self_check()
+        except (DemoVerificationError, DemoError, PolicyError) as exc:
+            print('自检未通过：' + str(exc), file=sys.stderr)
+            return 1
+    if os.name != 'nt':
+        print('本向导仅支持 Windows 交互终端（需要 Microsoft Edge 与 Windows 进程身份接口）。'
+              '在其他系统可运行 python m2_setup_wizard.py --check 做离线自检。', file=sys.stderr)
+        return 1
+    try:
+        preflight()
+    except DemoVerificationError as exc:
+        print(str(exc) + '演示未开始。', file=sys.stderr)
+        return 1
+    if len(args)!=1:
         print('缺少 Edge 路径；请使用提供的 Windows 启动入口。'); return 1
-    return run(sys.argv[1])
+    return run(args[0])
 
 if __name__=='__main__':
     raise SystemExit(main())

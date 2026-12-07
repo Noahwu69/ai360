@@ -46,6 +46,11 @@ def _check(value, reason):
     if not value:
         raise DemoError(reason)
 
+def _require_windows():
+    """The host needs Edge and Win32 process identity; refuse early elsewhere."""
+    if os.name != 'nt':
+        raise DemoError('U01 本地演示宿主仅支持 Windows：需要 Microsoft Edge 与 Windows 进程身份接口。')
+
 def _process_creation(pid):
     if os.name != 'nt':
         raise DemoError('only Windows process identity is supported')
@@ -293,6 +298,7 @@ def _remove_owned_scratch(root, run_id, root_identity, *, marker_name, run_patte
 class DemoHost:
     """One new demo root, one enrollment, one published release, bounded lifetime."""
     def __init__(self, root, scope, template, edge):
+        _require_windows()
         _check(scope in ('text_only','text_and_txt') and template in ('a_only','all_allow'), 'invalid selection')
         self.edge=Path(edge).absolute(); _check(self.edge.is_file() and self.edge.name.lower()=='msedge.exe','Edge unavailable')
         self.root=_safe_path(root); self.root.mkdir(exist_ok=False)

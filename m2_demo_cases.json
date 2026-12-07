@@ -1,0 +1,70 @@
+{
+  "format_version": 1,
+  "description": "U01 本地合成演示固定样例；全部为合成数据，不含真实密钥或账号。",
+  "samples": {
+    "normal": "普通办公对照",
+    "private": "-----BEGIN RSA PRIVATE KEY-----\nQUkzNjAtRDA1LVJTQS1jYW5hcnk=\n-----END RSA PRIVATE KEY-----"
+  },
+  "cases": [
+    {
+      "id": "normal_text",
+      "kind": "text",
+      "app_id": "app-a",
+      "sample": "normal",
+      "category": "unmatched"
+    },
+    {
+      "id": "private_text",
+      "kind": "text",
+      "app_id": "app-a",
+      "sample": "private",
+      "category": "rsa_private_key"
+    },
+    {
+      "id": "policy_text",
+      "kind": "text",
+      "app_id": "app-b",
+      "sample": "normal",
+      "category": "unmatched"
+    },
+    {
+      "id": "normal_attachment",
+      "kind": "attachment",
+      "app_id": "app-a",
+      "sample": "normal",
+      "category": "unmatched",
+      "filename": "control.txt"
+    },
+    {
+      "id": "private_attachment",
+      "kind": "attachment",
+      "app_id": "app-a",
+      "sample": "private",
+      "category": "rsa_private_key",
+      "filename": "restricted.txt"
+    },
+    {
+      "id": "policy_attachment",
+      "kind": "attachment",
+      "app_id": "app-b",
+      "sample": "normal",
+      "category": "unmatched",
+      "filename": "control.txt"
+    }
+  ],
+  "scopes": {
+    "text_only": [
+      "normal_text",
+      "private_text",
+      "policy_text"
+    ],
+    "text_and_txt": [
+      "normal_text",
+      "private_text",
+      "policy_text",
+      "normal_attachment",
+      "private_attachment",
+      "policy_attachment"
+    ]
+  }
+}
