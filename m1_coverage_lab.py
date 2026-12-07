@@ -37,6 +37,7 @@ VERSION_FILES = (
     "m1_browser_lab.py", "m1_coverage_lab.py", "m1_coverage_report.py",
     "m1_text_classification.py", "operation_identity.py", "policy_loader.py",
     "policy_snapshot.py", "policy_validator.py", "resource_authorization.py",
+    "resource_canonical.py",
     "result_receipt.py", "risk_engine.py", "secure_runtime.py", "security_decision.py",
     "security_decision_service.py", "security_engine.py", "sqlite_store.py",
     "test_m1_coverage_report.py", "tool_gateway.py", "tool_registry.py",

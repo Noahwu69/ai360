@@ -1,6 +1,8 @@
 # AI 360 - Policy Validator
 # Day 9: 安全策略校验模块
 
+from resource_canonical import is_canonical_resource
+
 VALID_RISKS = {"low", "medium", "high", "critical"}
 VALID_ACTIONS = {"allow", "deny", "restrict", "review"}
 
@@ -26,10 +28,15 @@ def validate_policy(agent_id, policy):
         return False, "allowed_resources 必须是列表"
 
     if not all(
-        isinstance(r, str) and bool(r)
+        type(r) is str and bool(r)
         for r in resources
     ):
         return False, "资源名称必须是非空字符串"
+
+    # 资源必须是唯一规范写法：拒绝 ../、反斜杠、绝对/盘符路径、尾随点或空格、
+    # 控制/双向/零宽字符、NFKC 不稳定文本、非规范 URL 等（见 resource_canonical）。
+    if not all(is_canonical_resource(r) for r in resources):
+        return False, "资源名称必须是规范形式"
 
     # 5. 默认动作必须拒绝
     if policy.get("default_action") != "deny":

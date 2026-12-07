@@ -19,6 +19,7 @@ from sqlite_store import SQLiteSecurityStore
 from tool_registry import MockToolRegistry, default_mock_tools
 from operation_identity import TrustedOperationContext, fingerprint, stable_scope, _register_issued, is_issued
 from agent_request import valid_id
+from resource_canonical import ResourceNotCanonical, check_resource_text
 
 
 def _event_id(version: int, values: tuple[str, ...]) -> str:
@@ -71,6 +72,13 @@ class ToolGateway:
         definition = self._tools.get(tool_name)
         if definition is None or (definition.requires_resource and not resource):
             raise ValueError("unregistered tool or missing resource")
+        try:
+            # Never issue a business operation for text that cannot be safely
+            # stored, displayed or compared (bidi/zero-width/NUL/homoglyphs).
+            if resource is not None:
+                check_resource_text(resource)
+        except ResourceNotCanonical:
+            raise ValueError("unsafe operation resource") from None
         digest = fingerprint(tool_name, resource)
         context = TrustedOperationContext(
             stable_scope(binding.adapter_id, binding.principal_id, binding.source_id),
@@ -127,6 +135,15 @@ class ToolGateway:
             intent.validate()
         except (ValueError, TypeError):
             return self._reject("INVALID_AGENT_INTENT")
+        try:
+            # Refuse hazardous text BEFORE anything is persisted, so control,
+            # bidi, zero-width or NFKC-unstable characters never reach the
+            # event store or audit views. Structurally non-canonical but
+            # printable names (a/../b, a\b ...) continue to the policy decision,
+            # which denies and audits them as RESOURCE_NOT_CANONICAL.
+            check_resource_text(intent.resource)
+        except ResourceNotCanonical:
+            return self._reject("NON_CANONICAL_RESOURCE")
         definition = self._tools.get(intent.tool_name)
         if definition is None:
             return self._reject("UNKNOWN_TOOL")
