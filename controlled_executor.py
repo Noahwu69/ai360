@@ -2,7 +2,11 @@
 
 The historical JSONL executor was intentionally retired in Core 0.3 cutover.
 JSONL remains available solely for reading/import/export of historical events.
-The module is local simulation only; it does not protect arbitrary real tools.
+By default every tool runs the text-only mock below. Trusted host code may
+bind an opt-in real executor (tool_executor.ToolExecutor, e.g. the read-only
+sandboxed_fs executor) into the gateway-issued operation context; it is called
+at exactly the point the mock would be, after the allow decision and the
+SQLite CLAIM, and never otherwise. Arbitrary real tools remain unprotected.
 """
 from __future__ import annotations
 
@@ -49,6 +53,13 @@ def execute_request(agent_id, tool_name, resource=None, *, event_id=None,
             return _fail("operation_binding_invalid", request_id=request_id)
     except (TypeError, ValueError):
         return _fail("operation_binding_invalid", request_id=request_id)
+    executor = getattr(operation_context, "executor", None)
+    if executor is not None:
+        from tool_executor import ToolExecutor
+        # Checked before any persistence: a context can only name an executor
+        # bound to exactly this tool. Agent input never reaches this field.
+        if not isinstance(executor, ToolExecutor) or not executor.check_binding(tool_name):
+            return _fail("operation_binding_invalid", request_id=request_id)
     if event_id is None and request_id is None:
         return _fail("missing_stable_identity")
     if any(value is not None and
@@ -169,6 +180,11 @@ def _execute_sqlite_request(agent_id, tool_name, resource, *, event_id,
     if state != "CLAIMED":
         return answer("deny", "execution_not_claimed")
 
+    executor = getattr(operation_context, "executor", None)
+    if executor is not None:
+        return _run_bound_executor(executor, resource, store=store, stable_id=stable_id,
+                                   answer=answer)
+
     try:
         operation_result = simulate_operation(tool_name, resource)
         # Only the bounded demo result type is supported; malformed results
@@ -195,4 +211,68 @@ def _execute_sqlite_request(agent_id, tool_name, resource, *, event_id,
         # only an explicitly bounded receipt is persisted and propagated.
         result["result"] = operation_result
         result["result_receipt"] = receipt
+    return result
+
+
+def _run_bound_executor(executor, resource, *, store, stable_id, answer):
+    """Run an opt-in real executor for an already CLAIMED, allowed request.
+
+    Never persists or logs the returned text. Only bounded metadata (executor
+    kind, character/byte counts, redaction count, refusal code) is audited.
+    """
+    from tool_executor import ExecutorOutput, ExecutorRefused, valid_refusal_code
+    refusal = None
+    output = None
+    try:
+        produced = executor.execute(resource)
+        if type(produced) is not ExecutorOutput:
+            raise ValueError("unsupported executor result")
+        produced.validate()
+        output = produced
+    except ExecutorRefused as refused:
+        # Deliberate refusal before any content left the executor and with no
+        # write side effect: a definite FAILED, not an unknown state.
+        refusal = refused
+    except Exception:
+        output = None
+    if refusal is not None:
+        code = refusal.code if valid_refusal_code(refusal.code) else "FS_IO_ERROR"
+        try:
+            store.finalize_execution(stable_id, "FAILED", {
+                "status": "executor_refused", "executed": False,
+                "executor": executor.executor_kind, "refusal": code,
+                "opened": refusal.opened})
+        except Exception:
+            return answer("allow", "execution_state_unknown", executed=False,
+                          execution_outcome="unknown", audit_saved=False,
+                          reason="执行结果未可靠持久化")
+        return answer("allow", "executor_refused", executed=False,
+                      execution_outcome="not_executed", refusal=code)
+    if output is None:
+        # Unexpected failure or malformed result: as for the mock, the effect
+        # cannot be ruled out, so the state is UNKNOWN and no text is returned.
+        try:
+            store.finalize_execution(stable_id, "UNKNOWN", {
+                "status": "execution_state_unknown", "executed": False,
+                "executor": executor.executor_kind})
+        except Exception:
+            return answer("allow", "execution_state_unknown", executed=False,
+                          execution_outcome="unknown", audit_saved=False,
+                          reason="执行结果未可靠持久化")
+        return answer("allow", "execution_state_unknown", executed=False,
+                      execution_outcome="unknown")
+    try:
+        receipt = safe_receipt(stable_id, executor.receipt_kind)
+        store.finalize_execution(stable_id, "SUCCEEDED", {
+            "status": "success", "executed": True, "executor": executor.executor_kind,
+            "output_chars": len(output.text), "source_bytes": output.source_bytes,
+            "redactions": output.redactions}, receipt=receipt)
+    except Exception:
+        # Content is withheld when its execution cannot be durably recorded.
+        return answer("allow", "execution_state_unknown", executed=False,
+                      execution_outcome="unknown", audit_saved=False,
+                      reason="执行结果未可靠持久化")
+    result = answer("allow", "success", executed=True, execution_outcome="succeeded")
+    result["result_receipt"] = receipt
+    result["tool_output"] = output.text
     return result

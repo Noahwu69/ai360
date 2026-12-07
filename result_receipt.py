@@ -10,6 +10,12 @@ import json
 
 RECEIPT_VERSION = 1
 SUMMARY = 'Authorized simulated tool completed'
+# A real, opt-in executor (tool_executor.ToolExecutor) gets its own fixed kind
+# so the audit trail never calls a real file read "simulated". The summary is
+# still constant: no path, size, digest or content is ever part of a receipt.
+FS_READONLY_KIND = 'sandboxed_fs_readonly'
+FS_READONLY_SUMMARY = 'Authorized sandboxed read-only filesystem access completed'
+RESULT_KINDS = {'mock_operation': SUMMARY, FS_READONLY_KIND: FS_READONLY_SUMMARY}
 
 
 def canonical_receipt(receipt: object, *, request_id: str | None = None) -> str:
@@ -24,9 +30,10 @@ def canonical_receipt(receipt: object, *, request_id: str | None = None) -> str:
         raise ValueError('invalid receipt request ID')
     if request_id is not None and identifier != request_id:
         raise ValueError('receipt request mismatch')
-    if receipt['result_kind'] != 'mock_operation' or receipt['result_status'] != 'completed':
+    kind = receipt['result_kind']
+    if type(kind) is not str or kind not in RESULT_KINDS or receipt['result_status'] != 'completed':
         raise ValueError('unsupported receipt kind or status')
-    if receipt['safe_summary'] != SUMMARY:
+    if receipt['safe_summary'] != RESULT_KINDS[kind]:
         raise ValueError('summary must be fixed and non-sensitive')
     text = json.dumps(receipt, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
     if len(text.encode('utf-8')) > 512:
@@ -34,10 +41,12 @@ def canonical_receipt(receipt: object, *, request_id: str | None = None) -> str:
     return text
 
 
-def safe_receipt(request_id: str) -> dict:
+def safe_receipt(request_id: str, result_kind: str = 'mock_operation') -> dict:
+    if type(result_kind) is not str or result_kind not in RESULT_KINDS:
+        raise ValueError('unsupported receipt kind')
     receipt = {'schema_version': RECEIPT_VERSION, 'request_id': request_id,
-               'result_kind': 'mock_operation', 'result_status': 'completed',
-               'safe_summary': SUMMARY}
+               'result_kind': result_kind, 'result_status': 'completed',
+               'safe_summary': RESULT_KINDS[result_kind]}
     canonical_receipt(receipt, request_id=request_id)
     return receipt
 

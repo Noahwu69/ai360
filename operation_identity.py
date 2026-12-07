@@ -27,6 +27,10 @@ class TrustedOperationContext:
     adapter_id: str
     source_id: str
     issuer: object  # unique per-gateway object, checked before dispatch
+    # Opt-in real executor (tool_executor.ToolExecutor) bound by the trusted
+    # gateway from its own registry at registration time; None = the mock.
+    # Never derived from AgentIntent and never part of the fingerprint.
+    executor: object = None
 
 
 def stable_scope(adapter_id: str, principal_id: str, source_id: str) -> str:

@@ -3,6 +3,12 @@
 Trusted host code must enroll adapters during startup. An in-process Python
 object handle is NOT remote authentication or a boundary against hostile code
 running in the same interpreter. The mock executor never opens real resources.
+
+A tool definition may carry an opt-in real executor (``tool_executor``,
+e.g. ``sandboxed_fs``) attached by trusted host code. The gateway binds that
+executor into the host-issued operation context; it runs only after the same
+allow decision, SQLite claim and audit as the mock, and its DLP-redacted text
+is returned in ``GatewayResult.tool_output`` (never persisted).
 """
 from __future__ import annotations
 
@@ -75,7 +81,7 @@ class ToolGateway:
         context = TrustedOperationContext(
             stable_scope(binding.adapter_id, binding.principal_id, binding.source_id),
             operation_id, tool_name, digest, binding.principal_id,
-            binding.adapter_id, binding.source_id, self._issuer)
+            binding.adapter_id, binding.source_id, self._issuer, definition.executor)
         handle = object()
         self._operations[handle] = _register_issued(context)
         return handle
@@ -141,6 +147,10 @@ class ToolGateway:
             or op.source_id != binding.source_id):
             return self._reject("UNTRUSTED_BUSINESS_OPERATION")
         if op.operation_kind != intent.tool_name or op.parameter_sha256 != fingerprint(intent.tool_name, intent.resource):
+            return self._reject("OPERATION_INTENT_CONFLICT")
+        if op.executor is not definition.executor:
+            # The operation must run with exactly the executor this gateway's
+            # immutable registry binds to the tool (mock = None).
             return self._reject("OPERATION_INTENT_CONFLICT")
         event_id = stable_event_id(binding, intent.client_request_id)
         request_id = "evt:" + hashlib.sha256(event_id.encode("utf-8")).hexdigest()
@@ -241,19 +251,29 @@ class ToolGateway:
                 canonical_receipt(receipt, request_id=request_id)
             if execution_outcome == 'succeeded' and receipt is None:
                 raise ValueError('confirmed success missing receipt')
+            tool_output = outcome.get('tool_output')
+            if tool_output is not None:
+                from tool_executor import MAX_TOOL_OUTPUT_CHARS
+                # Only a confirmed success of THIS operation's real executor may
+                # carry text, and only within the bounded output contract.
+                if (definition.executor is None or execution_outcome != 'succeeded'
+                        or receipt is None or receipt.get('result_kind') != definition.executor.receipt_kind
+                        or type(tool_output) is not str or len(tool_output) > MAX_TOOL_OUTPUT_CHARS):
+                    raise ValueError('unexpected tool output')
             # A different transport ID can still collide with a previously
             # claimed business operation. Hide that historical state as well.
             if outcome.get('processing_status') in {
                 'duplicate_operation', 'operation_conflict', 'duplicate_request'
             }:
-                if decision != 'deny' or executed or receipt is not None:
+                if decision != 'deny' or executed or receipt is not None or tool_output is not None:
                     raise ValueError('contradictory duplicate operation result')
                 return self._redacted_replay(event_id, request_id)
             return GatewayResult(request_id, event_id, decision,
                                  str(outcome.get("processing_status", "processing_error")),
                                  executed, audit_saved, str(outcome.get("reason_code", "EXECUTION_RESULT")),
                                  execution_outcome, receipt,
-                                 'available' if receipt is not None else 'unavailable')
+                                 'available' if receipt is not None else 'unavailable',
+                                 tool_output)
         except Exception:
             # Exception can happen after the worker has been called. Do not
             # claim non-execution without reliable evidence.

@@ -43,3 +43,7 @@ class GatewayResult:
     execution_outcome: str = "unknown"
     result_receipt: dict | None = None
     receipt_status: str = "unavailable"
+    # Only for an opt-in real executor (tool_executor): bounded text that has
+    # already passed DLP redaction. Always None for the mock executor, for any
+    # non-succeeded outcome and for redacted replays. Never persisted.
+    tool_output: str | None = None

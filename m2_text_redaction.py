@@ -151,6 +151,9 @@ class BoundedRedactor(TextClassifier):
                 return ClassificationOutcome.TIMEOUT
             if time.monotonic() >= deadline:
                 return ClassificationOutcome.TIMEOUT
+            if job.process.exitcode is None:
+                # POSIX: sentinel closes before the child is reapable (see m1).
+                job.process.join(0.25)
             if job.process.exitcode != 0 or not 0 < length.value <= len(buffer) or count.value < 1:
                 return ClassificationOutcome.ERROR
             candidate = bytes(buffer[:length.value]).decode('utf-8', errors='strict')

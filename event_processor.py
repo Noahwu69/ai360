@@ -146,7 +146,8 @@ def process_event(raw_event: dict, context: ProcessingContext,
         if execution.get("status") in {
             "execution_state_unknown", "persistence_failed", "duplicate_request",
             "decision_error", "invalid_event_link", "duplicate_operation",
-            "operation_conflict", "missing_trusted_operation", "operation_binding_invalid"
+            "operation_conflict", "missing_trusted_operation", "operation_binding_invalid",
+            "executor_refused"
         }:
             status = execution["status"]
         elif decision == "allow":
@@ -163,10 +164,26 @@ def process_event(raw_event: dict, context: ProcessingContext,
             'duplicate_operation': 'OPERATION_ALREADY_RECORDED',
             'operation_conflict': 'OPERATION_KEY_CONFLICT',
         }.get(execution.get('status'), 'SQLITE_EXECUTOR_RESULT')
-        return _result(status, event_id=event_id, decision=decision,
-                       executed=executed, audit_saved=audit_saved, result_receipt=receipt,
-                       request_id=request_id, correlation_id=request.correlation_id, event_saved=True,
-                       reason_code=reason, execution_outcome=outcome)
+        from tool_executor import MAX_TOOL_OUTPUT_CHARS, valid_refusal_code
+        if execution.get('status') == 'executor_refused':
+            # A deliberate, side-effect free refusal by an opt-in executor.
+            refusal = execution.get('refusal')
+            if decision != 'allow' or executed or outcome != 'not_executed' or receipt is not None:
+                raise ValueError('contradictory executor refusal')
+            reason = refusal if valid_refusal_code(refusal) else 'FS_IO_ERROR'
+        tool_output = execution.get('tool_output')
+        if tool_output is not None and (
+                type(tool_output) is not str or len(tool_output) > MAX_TOOL_OUTPUT_CHARS
+                or outcome != 'succeeded' or receipt is None):
+            raise ValueError('unexpected tool output')
+        processed = _result(status, event_id=event_id, decision=decision,
+                            executed=executed, audit_saved=audit_saved, result_receipt=receipt,
+                            request_id=request_id, correlation_id=request.correlation_id, event_saved=True,
+                            reason_code=reason, execution_outcome=outcome)
+        if tool_output is not None:
+            # Only present for an opt-in real executor; never stored here.
+            processed['tool_output'] = tool_output
+        return processed
     except EventAdapterError:
         return _result("rejected", event_id=event_id, event_saved=True, reason_code="UNSUPPORTED_CONTROLLED_ACTION")
     except Exception:
