@@ -72,6 +72,142 @@ class _ClassificationFailure(str):
     """Keep the public outcome while identifying its fixed user-facing message."""
 
 
+# Presentation only, served as a same-origin stylesheet because the page CSP allows no
+# inline style. The tokens match the managed-browser pages so the product looks the same.
+# The pages carry no script; nothing here affects form fields, tickets or outcomes.
+_UI_STYLE = """/* AI 360 本地提交实验：纯展示样式。 */
+:root {
+  color-scheme: light dark;
+  --bg: #f3f5f8; --surface: #ffffff; --subtle: #f6f8fb; --text: #18212d; --muted: #4f5b6b;
+  --border: #d9dfe7; --border-strong: #838e9e; --field: #ffffff;
+  --primary: #1d4ed8; --primary-hover: #1e40af; --on-primary: #ffffff; --focus: #2563eb;
+  --info-fg: #1e3a8a; --info-bg: #eff4ff; --info-line: #3b6fe0;
+  --sent-fg: #05603a; --sent-bg: #ecfdf3; --sent-line: #12915b;
+  --blocked-fg: #9b1c14; --blocked-bg: #fef3f2; --blocked-line: #d92d20;
+  --unknown-fg: #7a2e0b; --unknown-bg: #fffaeb; --unknown-line: #dc6803;
+  --shadow: 0 1px 2px rgb(16 24 40 / .06), 0 1px 3px rgb(16 24 40 / .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e131a; --surface: #161d27; --subtle: #1b2430; --text: #e7ecf2; --muted: #a7b1be;
+    --border: #2a3441; --border-strong: #6b7787; --field: #10161e;
+    --primary: #7aa7ff; --primary-hover: #a1c0ff; --on-primary: #0b1424; --focus: #8ab4ff;
+    --info-fg: #c7d7fe; --info-bg: #172338; --info-line: #6c95f0;
+    --sent-fg: #a6f4c5; --sent-bg: #0f2a1d; --sent-line: #32d583;
+    --blocked-fg: #fecdca; --blocked-bg: #33171a; --blocked-line: #f97066;
+    --unknown-fg: #fedf89; --unknown-bg: #2e2111; --unknown-line: #fdb022;
+    --shadow: 0 1px 2px rgb(0 0 0 / .4);
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+        "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+  padding: clamp(1rem, 4vw, 2.5rem) clamp(.75rem, 4vw, 2rem) 3rem;
+}
+body > * { max-width: 48rem; margin-inline: auto; }
+.app-header { margin-bottom: 1.25rem; }
+.app-brand { margin: 0; font-size: .8125rem; font-weight: 700; letter-spacing: .08em; color: var(--primary); }
+.app-header h1 { margin: .1rem 0 .35rem; font-size: clamp(1.5rem, 4vw, 1.875rem); line-height: 1.25; }
+.app-header p:last-child { margin: 0; color: var(--muted); }
+body > section {
+  margin-block: 0 1rem; padding: clamp(1rem, 3.5vw, 1.5rem);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+}
+h2 { margin: 0 0 .5rem; font-size: 1.125rem; line-height: 1.35; }
+p { margin: .5rem 0; }
+.note { color: var(--muted); font-size: .875rem; }
+label { display: block; margin: 1rem 0 .35rem; font-weight: 600; }
+section > form > label:first-of-type { margin-top: .25rem; }
+textarea {
+  display: block; width: 100%; min-height: 8.5rem; resize: vertical; font: inherit; color: inherit;
+  background: var(--field); border: 1px solid var(--border-strong); border-radius: 10px; padding: .55rem .75rem;
+}
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+button {
+  min-height: 2.5rem; padding: .45rem 1rem; font: inherit; font-weight: 600; line-height: 1.4; cursor: pointer;
+  color: var(--on-primary); background: var(--primary); border: 1px solid var(--primary); border-radius: 10px;
+}
+button:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+textarea:focus-visible { outline-offset: 0; border-color: var(--focus); }
+.result {
+  --state-fg: var(--info-fg); --state-bg: var(--info-bg); --state-line: var(--info-line);
+  color: var(--state-fg); background: var(--state-bg); border-left: 4px solid var(--state-line);
+}
+.result[data-state="sent"] { --state-fg: var(--sent-fg); --state-bg: var(--sent-bg); --state-line: var(--sent-line); }
+.result[data-state="blocked"], .result[data-state="error"] {
+  --state-fg: var(--blocked-fg); --state-bg: var(--blocked-bg); --state-line: var(--blocked-line);
+}
+.result[data-state="unknown"] { --state-fg: var(--unknown-fg); --state-bg: var(--unknown-bg); --state-line: var(--unknown-line); }
+.result h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
+.badge {
+  display: inline-block; padding: 0 .5rem; border-radius: 999px;
+  font-size: .75rem; font-weight: 700; line-height: 1.5rem; color: var(--state-bg); background: var(--state-fg);
+}
+.result p, .result .note { color: inherit; }
+.result-code {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; margin-top: .75rem;
+  font-size: .875rem;
+}
+.result-code > span { font-weight: 600; }
+#outcome {
+  display: inline; margin: 0; padding: 0 .4rem; border-radius: 6px; overflow-wrap: anywhere;
+  font: .8125rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  background: var(--surface); border: 1px solid var(--state-line);
+}
+@media (max-width: 30rem) {
+  .actions { flex-direction: column; }
+  .actions button { width: 100%; }
+}
+@media (forced-colors: active) {
+  .result { border: 1px solid CanvasText; }
+  .badge { color: Canvas; background: CanvasText; forced-color-adjust: none; }
+}
+""".encode("utf-8")
+
+_HEADER = ('<header class="app-header"><p class="app-brand">AI 360</p><h1>本地提交实验</h1>'
+           '<p>仅用于虚构测试文本。内容提交前会在本机完成安全检查；检查未通过或无法完成时，'
+           '不会发送到测试接收端。</p></header>')
+_RETRY_HINT = "如需再次测试，请回到实验页并刷新，以获取新的操作凭据。"
+
+
+def _notice(state: str, badge: str, title: str, details=(), extra: str = "") -> str:
+    """Render one status card from fixed, server-authored copy; no request data is echoed."""
+    body = "".join(f'<p class="note">{text}</p>' for text in details)
+    return (f'<section class="result" data-state="{state}" aria-labelledby="result-title">'
+            f'<h2 id="result-title"><span class="badge" aria-hidden="true">{badge}</span>{title}</h2>'
+            f'{body}{extra}</section>')
+
+
+def _rejection(title: str, *details: str) -> str:
+    return _notice("error", "未执行", title, details)
+
+
+def _result_view(status: int, outcome) -> tuple[str, str, str, tuple[str, ...]]:
+    """Map a submission result to fixed copy. Anything unexpected reads as unverified."""
+    if isinstance(outcome, _ClassificationFailure):
+        return "error", "未完成", "本次提交已停止，暂时无法完成内容检查", (
+            "内容未发送到测试接收端。", _RETRY_HINT)
+    if outcome == "succeeded" and status == 200:
+        return "sent", "已完成", "提交已完成", ("测试接收端已确认收到本次提交。", _RETRY_HINT)
+    if outcome == "not_executed" and status == 403:
+        return "blocked", "已阻止", "本次提交未获允许", (
+            "安全策略不允许发送该内容，未发送到测试接收端。", _RETRY_HINT)
+    if outcome == "not_executed":
+        return "error", "未执行", "本次提交未执行", ("内容未发送到测试接收端。", _RETRY_HINT)
+    if outcome == "unknown" and status == 409:
+        return "unknown", "需核实", "该操作已在处理或已提交过", (
+            "为避免重复发送，本次请求未再次执行。此前那次提交的结果需要核实。",
+            "核实之前，请不要用新的操作重复提交同一内容。")
+    return "unknown", "需核实", "无法确认是否已送达", (
+        "提交已开始，但没有得到测试接收端的确认，内容可能已经送达。",
+        "核实之前，请不要用新的操作重复提交同一内容。")
+
+
 @dataclass(frozen=True)
 class Session:
     token: str
@@ -339,50 +475,65 @@ class _FormHandler(BaseHTTPRequestHandler):
             # Browsers can close a speculative connection or abandon a response.
             pass
 
-    def _page(self, status: int, content: str):
-        body = ('<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
-                '<title>AI 360 本地提交实验</title>' + content + '</html>').encode()
+    def _send(self, status: int, body: bytes, content_type: str):
         self.send_response(status)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         # Chromium applies this policy to Origin on a navigational form POST.
         self.send_header("Referrer-Policy", "same-origin")
+        # style-src only admits the same-origin stylesheet; scripts stay blocked.
         self.send_header("Content-Security-Policy",
-                         "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+                         "default-src 'none'; style-src 'self'; form-action 'self'; "
+                         "frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(body)
 
+    def _page(self, status: int, content: str, title: str = ""):
+        heading = f"{title} - AI 360 本地提交实验" if title else "AI 360 本地提交实验"
+        body = ('<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                '<meta name="color-scheme" content="light dark">'
+                f'<title>{heading}</title><link rel="stylesheet" href="/ui.css">'
+                + _HEADER + content + '</html>').encode("utf-8")
+        self._send(status, body, "text/html; charset=utf-8")
+
     def do_GET(self):
         request = urlsplit(self.path)
+        if self.headers.get("Host") == self.server.host and self.path == "/ui.css":
+            self._send(200, _UI_STYLE, "text/css; charset=utf-8")
+            return
         if self.headers.get("Host") != self.server.host or request.path != "/":
-            self._page(404, "<p>页面不可用</p>")
+            self._page(404, _rejection("页面不可用", "请使用终端输出的完整地址打开实验页。"), "页面不可用")
             return
         try:
             query = parse_qs(request.query, max_num_fields=1)
         except ValueError:
             query = {}
         if set(query) != {"session"} or not self.server.session.accepts(query["session"][0]):
-            self._page(403, "<p>测试会话无效</p>")
+            self._page(403, _rejection("测试会话无效", "请使用终端输出的完整地址重新打开；会话过期后需重新启动实验。"),
+                       "测试会话无效")
             return
         operation = secrets.token_hex(16)
         ticket = self.server.session.sign(operation)
         session = html.escape(self.server.session.token, quote=True)
         self._page(200, f"""
-<h1>AI 360 本地提交实验</h1>
+<section aria-labelledby="form-title"><h2 id="form-title">文本提交</h2>
 <form method="post" action="/submit">
 <input type="hidden" name="session" value="{session}">
 <input type="hidden" name="operation" value="{operation}">
 <input type="hidden" name="ticket" value="{ticket}">
 <label for="text">虚构测试文本</label>
-<textarea id="text" name="text" maxlength="2048" required></textarea>
-<button type="submit">提交</button>
-</form>""")
+<p id="text-help" class="note">最多 2048 个字符。请勿输入真实数据；每次打开或刷新本页会生成新的操作凭据。</p>
+<textarea id="text" name="text" maxlength="2048" aria-describedby="text-help" required></textarea>
+<div class="actions"><button type="submit">提交</button></div>
+</form></section>""")
 
     def do_POST(self):
         if (self.path != "/submit" or self.headers.get("Host") != self.server.host
                 or self.headers.get("Origin") != self.server.origin):
-            self._page(403, "<p>提交入口无效</p>")
+            self._page(403, _rejection("提交入口无效", "本次请求未执行，内容未发送。", _RETRY_HINT), "提交入口无效")
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -401,15 +552,20 @@ class _FormHandler(BaseHTTPRequestHandler):
             if not valid_id(operation) or not text.strip() or len(text) > 2048:
                 raise ValueError("invalid submission")
         except (ValueError, OSError):
-            self._page(400, "<p>提交格式无效</p>")
+            self._page(400, _rejection("提交格式无效", "本次请求未执行，内容未发送。请确认文本不为空且不超过 2048 个字符。", _RETRY_HINT),
+                       "提交格式无效")
             return
         if not (self.server.session.accepts(token) and
                 hmac.compare_digest(self.server.session.sign(operation).encode(), ticket.encode())):
-            self._page(403, "<p>测试会话或操作凭据无效</p>")
+            self._page(403, _rejection("测试会话或操作凭据无效", "本次请求未执行，内容未发送。会话可能已过期。", _RETRY_HINT),
+                       "测试会话或操作凭据无效")
             return
         status, outcome = self.server.submission.submit(operation, text)
-        message = "<p>本次提交已停止，暂时无法完成内容检查</p>" if isinstance(outcome, _ClassificationFailure) else ""
-        self._page(status, f'<p id="outcome">{outcome}</p>{message}')
+        state, badge, title, details = _result_view(status, outcome)
+        # coverage_lab parses <p id="outcome">…</p> verbatim; keep that element unchanged.
+        content = _notice(state, badge, title, details,
+                          f'<div class="result-code"><span>结果代码</span><p id="outcome">{outcome}</p></div>')
+        self._page(status, content, "提交结果")
 
 
 def main():

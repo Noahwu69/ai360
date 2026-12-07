@@ -237,7 +237,7 @@ def run(edge, *, redact=False, fmt='csv'):
             print(f'在 {label} 脱敏区域选择应用 A 和 review.{fmt}，生成预览，核对两格联系方式已清空，点击取消。')
             print(f'重新选择同一文件并生成预览，再确认发送。接收端应只收到一份 redacted.{fmt}。')
         else:
-            print('依次选择文件、应用并手动提交；每例结束点击“Start a new attachment operation”：')
+            print('依次选择文件、应用并手动提交；每例结束点击“开始新的附件操作”：')
             print(f'1. A / control.{fmt} 允许，2. A / phone.{fmt} 阻断，3. A / email.{fmt} 阻断。')
             print(f'4. A / token.{fmt} 阻断，5. B / control.{fmt} 应用策略阻断。')
         print('仅使用上述合成样例。号码仅符合格式，不保证未分配；不拨号、不访问邮箱。')
