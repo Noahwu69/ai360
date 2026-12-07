@@ -9,9 +9,10 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
+
+from local_executables import NODE_ENV, ExecutableNotFound, find_git, find_node
 
 
 ROOT = Path(__file__).resolve().parent
@@ -28,6 +29,10 @@ DIGEST = re.compile(r"[0-9a-f]{64}")
 
 class ReportError(ValueError):
     pass
+
+
+class RuntimeUnavailable(ReportError):
+    """A required local runtime is missing; the Chinese message is shown to the operator."""
 
 
 def unique_fields(pairs):
@@ -225,29 +230,43 @@ def bounded_read(path):
 
 
 def node_runtime(explicit):
-    if os.name != "nt":
-        raise ReportError("trusted local Windows Node runtime unavailable")
-    if explicit is not None:
-        if not explicit.is_absolute() or not re.fullmatch(r"[a-zA-Z]:", explicit.drive):
-            raise ReportError("explicit Node executable must be an absolute local path")
-        node = local_input(explicit)
-        if node.name.lower() != "node.exe" or not node.is_file():
-            raise ReportError("explicit path must select a trusted node.exe")
-        return node
-    local = Path("C:/Program Files/nodejs/node.exe")
-    if local.is_file():
-        return local.resolve(strict=True)
-    found = shutil.which("node.exe")
-    if found:
-        node = Path(found).resolve(strict=True)
-        native_root = Path("C:/Program Files/WindowsApps")
-        if node.is_relative_to(native_root):
-            package, *rest = node.relative_to(native_root).parts
-            if (package.startswith("OpenAI.CodexPrimaryRuntime.")
-                    and package.endswith("__3k8sg7r9htsxt")
-                    and rest == ["dependencies", "node", "bin", "node.exe"]):
-                return node
-    raise ReportError("trusted local Windows Node runtime unavailable")
+    """Select the Node.js runtime for the R02 verifier on any platform.
+
+    Order: ``--node-exe`` > ``AI360_NODE_EXE`` > the Program Files install on
+    Windows > ``PATH``. An operator-supplied path is checked as given (no
+    reparse/junction components on Windows); a discovered one is resolved first.
+    """
+    try:
+        node = find_node(explicit)
+    except ExecutableNotFound as exc:
+        raise RuntimeUnavailable(str(exc)) from None
+    try:
+        if explicit is None and not os.environ.get(NODE_ENV):
+            node = node.resolve(strict=True)
+        return local_input(node)
+    except (OSError, ReportError):
+        raise RuntimeUnavailable(
+            f"Node.js 运行时路径不可用：{node}（无法解析；Windows 上还要求位于本机固定磁盘、"
+            "路径中不含重解析点）") from None
+
+
+def verifier_environment():
+    """Minimal PATH for the verifier: system directories plus Git when it is installed."""
+    if os.name == "nt":
+        system = os.environ.get("SystemRoot", r"C:\Windows")
+        env = {"SystemRoot": system}
+        entries = [str(Path(system) / "System32")]
+    else:
+        env = {}
+        entries = [entry for entry in os.defpath.split(os.pathsep) if entry]
+    try:
+        git_dir = str(find_git().parent)
+    except ExecutableNotFound:
+        git_dir = None
+    if git_dir and git_dir not in entries:
+        entries.append(git_dir)
+    env["PATH"] = os.pathsep.join(entries)
+    return env
 
 
 def run_r02_verifier(admission, explicit_node=None):
@@ -259,9 +278,7 @@ def run_r02_verifier(admission, explicit_node=None):
     evidence_dir = local_input(Path(str(admission) + ".evidence"))
     for entry in evidence_dir.iterdir():
         local_input(entry)
-    system = os.environ.get("SystemRoot", r"C:\Windows")
-    env = {"SystemRoot": system, "PATH": os.pathsep.join((str(Path(system) / "System32"),
-                                                          r"C:\Program Files\Git\cmd"))}
+    env = verifier_environment()
     process = subprocess.run(
         [node, SCRIPTS / "m2_r02_trial.cjs", "--verify-report", admission, sys.executable],
         cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -335,6 +352,13 @@ def r02_summary(evidence):
     return lines + ["  账号类别及业务用途均为 UNKNOWN"]
 
 
+def _print_error(message):
+    try:
+        print(message, file=sys.stderr)
+    except UnicodeEncodeError:
+        print(message.encode("ascii", "backslashreplace").decode("ascii"), file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--observation", action="append", type=Path, default=[],
@@ -342,7 +366,8 @@ def main(argv=None):
     parser.add_argument("--r02-admission", action="append", type=Path, default=[],
                         help="R02 admission file for the current fixed candidate and its evidence")
     parser.add_argument("--node-exe", type=Path,
-                        help="operator-selected trusted absolute local Windows node.exe for R02")
+                        help="absolute path of a trusted local Node.js executable for R02 "
+                             f"(default: ${NODE_ENV}, then the standard install, then PATH)")
     parser.add_argument("--format", choices=("json", "summary"), default="json",
                         help="output JSON (default) or a Chinese summary")
     args = parser.parse_args(argv)
@@ -359,6 +384,9 @@ def main(argv=None):
             result["browser"] = browser_evidence(bounded_read(args.observation[0]))
         if args.r02_admission:
             result["controlled_r02"] = run_r02_verifier(args.r02_admission[0], args.node_exe)
+    except RuntimeUnavailable as exc:
+        _print_error(f"发现报告不可用：{exc}")
+        return 1
     except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
         print("Discovery report unavailable: supplied evidence could not be validated.", file=sys.stderr)
         return 1

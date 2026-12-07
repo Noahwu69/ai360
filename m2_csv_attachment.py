@@ -1,10 +1,11 @@
 """Bounded, strictly parsed contact CSV attachments; no dialect guessing."""
 import base64
-import binascii
 import hashlib
 import re
-import unicodedata
 from dataclasses import dataclass
+
+# Kept under its historical private name: m2_tsv_attachment imports it from here.
+from m2_attachment_envelope import decode_text_attachment as _decode_contact_attachment
 
 
 @dataclass(frozen=True)
@@ -86,27 +87,6 @@ def _rows(text, *, spans=None):
     if not 2 <= len(rows) <= 101:
         raise ValueError('invalid CSV row count')
     return tuple(rows)
-
-
-def _decode_contact_attachment(filename, content_b64, extension):
-    if (type(filename) is not str or not 1 <= len(filename) <= 128 or
-        filename in ('.', '..') or ':' in filename or '/' in filename or '\\' in filename or
-        any(unicodedata.category(c) in ('Cc', 'Cs') for c in filename) or
-        not filename.lower().endswith(extension)):
-        raise ValueError('invalid filename')
-    if type(content_b64) is not str or not 1 <= len(content_b64) <= 10924:
-        raise ValueError('invalid content')
-    try:
-        raw = base64.b64decode(content_b64, validate=True)
-        if base64.b64encode(raw).decode('ascii') != content_b64 or not 1 <= len(raw) <= 8192 or raw.startswith(b'\xef\xbb\xbf'):
-            raise ValueError('invalid content')
-        text = raw.decode('utf-8', errors='strict')
-    except (UnicodeError, binascii.Error) as exc:
-        raise ValueError('invalid content') from exc
-    if (len(text) > 2048 or not text.strip() or
-        any((ord(c) < 32 and c not in '\r\n\t') or ord(c) == 127 for c in text)):
-        raise ValueError('invalid content')
-    return raw, text
 
 
 def _contact_columns(rows, *, minimum=1, format_name='CSV', allow_resident_id=False):

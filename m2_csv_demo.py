@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 from m1_browser_lab import evaluate_submission_policy, is_restricted_classification
 from m1_text_classification import ClassificationOutcome
+from local_executables import EDGE_ENV, ExecutableNotFound, find_edge
 from m2_csv_demo_host import CsvDemoHost, DemoError, EMPLOYEE, _safe_path, reviewed_bytes, sample_files, table_suite
 from m2_policy_templates import rules_for
 from m2_setup_wizard import FINAL_STATUSES, bounded_input, show_audit_command, show_existing_active, show_exit_record
@@ -283,8 +284,12 @@ def main():
     if redact:
         args = args[1:]
     if len(args) > 1 or any(arg.startswith('--') for arg in args):
-        print('用法：python -E -S -B m2_csv_demo.py [--tsv] [--redact] [Edge完整路径]'); return 1
-    edge = args[0] if args else r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+        print('用法：python -E -S -B m2_csv_demo.py [--tsv] [--redact] [Edge完整路径]'
+              f'（省略时依次查找环境变量 {EDGE_ENV}、默认安装位置与 PATH）'); return 1
+    try:
+        edge = args[0] if args else find_edge()
+    except ExecutableNotFound as exc:
+        print(exc); return 1
     if fmt == 'tsv':
         return run(edge, redact=redact, fmt='tsv')
     return run(edge, redact=redact)
