@@ -358,6 +358,10 @@ class SQLiteSecurityStore:
                     FOREIGN KEY(source_key) REFERENCES legacy_import_batches(source_key)
                         DEFERRABLE INITIALLY DEFERRED
                 )""")
+                # 审批附加表（approval_workflow）：不改 schema_meta 版本，不触碰 V3 表；
+                # 已存在时逐条比对 DDL，不一致即拒绝，绝不自动修补。
+                from approval_workflow import ensure_approval_schema
+                ensure_approval_schema(con)
         except OSError as exc:
             raise SecurityStoreError("cannot initialize SQLite directory") from exc
 
@@ -468,8 +472,14 @@ class SQLiteSecurityStore:
     def register_and_claim_operation(self, request_id: str, request_data: dict, decision: str,
                                      operation_context, *, event_id: str | None = None,
                                      decision_details: dict | None = None,
-                                     authorization_check=None) -> str:
-        """Single SQLite transaction for the decision, operation leader and execution claim."""
+                                     authorization_check=None, approval_guard=None) -> str:
+        """Single SQLite transaction for the decision, operation leader and execution claim.
+
+        ``approval_guard``（approval_workflow.ApprovalGuard）只用于"凭审批执行"：
+        在插入请求行之前校验审批，校验失败返回 ``APPROVAL_REJECTED:<原因码>``
+        且不写入任何请求/操作行；只有本请求成为业务操作 leader 时才消费审批，
+        与执行申领同处一个 BEGIN IMMEDIATE 事务，保证审批最多被用一次。
+        """
         from operation_identity import is_issued
         if not is_issued(operation_context):
             raise SecurityStoreError('trusted operation required')
@@ -483,6 +493,8 @@ class SQLiteSecurityStore:
             raise SecurityStoreError('invalid operation fingerprint')
         if decision not in DECISIONS or type(request_data) is not dict:
             raise SecurityStoreError('invalid request decision')
+        if approval_guard is not None and decision != 'allow':
+            raise SecurityStoreError('approval guard requires an allow decision')
         details = decision_details if decision_details is not None else {'decision': decision}
         if type(details) is not dict or details.get('decision') != decision:
             raise SecurityStoreError('invalid decision details')
@@ -496,6 +508,10 @@ class SQLiteSecurityStore:
                 if existing != (digest, decision, event_id):
                     raise DuplicateRecordError('conflicting request identity')
                 return 'REQUEST_EXISTS'
+            if approval_guard is not None:
+                verdict = approval_guard.check(con)
+                if verdict is not None:
+                    return 'APPROVAL_REJECTED:' + str(verdict)
             state = 'BLOCKED' if decision != 'allow' else 'READY'
             con.execute('INSERT INTO security_requests(request_id,event_id,input_sha256,decision,state) VALUES (?,?,?,?,?)',
                         (request_id, event_id, digest, decision, state))
@@ -525,6 +541,8 @@ class SQLiteSecurityStore:
                 con.execute('INSERT INTO audit_records(request_id,event_id,action,details_json) VALUES (?,?,?,?)',
                             (request_id,event_id,'OPERATION_'+disposition,'{}'))
                 return 'OPERATION_'+disposition
+            if approval_guard is not None:
+                approval_guard.consume(con)
             changed = con.execute("UPDATE security_requests SET state='EXECUTING' WHERE request_id=? AND state='READY' AND decision='allow'", (request_id,)).rowcount
             if changed != 1:
                 raise SecurityStoreError('could not claim leader')

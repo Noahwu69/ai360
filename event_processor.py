@@ -23,6 +23,8 @@ class ProcessingContext:
     actor_id: str | None = None
     mode: str = "local_simulation"
     operation_context: object = None
+    # 审批编号（approval_workflow）：只是引用，由执行器在库内校验绑定后才可能生效。
+    approval_id: str | None = None
 
 
 def _result(status: str, *, event_id=None, decision=None, executed=None,
@@ -63,6 +65,10 @@ def process_event(raw_event: dict, context: ProcessingContext,
         or not context.actor_kind or not context.actor_id
     ):
         return _result("rejected", reason_code="INVALID_PROCESSING_CONTEXT")
+    if context.approval_id is not None:
+        from approval_workflow import valid_approval_id
+        if not valid_approval_id(context.approval_id):
+            return _result("rejected", reason_code="INVALID_PROCESSING_CONTEXT")
 
     try:
         trusted_registry = registry if registry is not None else create_default_registry()
@@ -122,7 +128,8 @@ def process_event(raw_event: dict, context: ProcessingContext,
         execution = execute_request(
             request.agent_id, request.tool_name, request.resource,
             event_id=request.event_id, correlation_id=request.correlation_id,
-            store=repository, operation_context=context.operation_context
+            store=repository, operation_context=context.operation_context,
+            approval_id=context.approval_id
         )
         if not isinstance(execution, dict):
             raise ValueError("executor returned non-dict")
@@ -152,14 +159,15 @@ def process_event(raw_event: dict, context: ProcessingContext,
         elif decision == "allow":
             status = "executed" if executed else "execution_failed"
         else:
-            status = "denied"
+            status = "pending_approval" if execution.get("status") == "approval_pending" else "denied"
         receipt = execution.get('result_receipt')
         if receipt is not None:
             from result_receipt import canonical_receipt
             if outcome != 'succeeded':
                 raise ValueError('receipt without confirmed execution')
             canonical_receipt(receipt, request_id=request_id)
-        reason = {
+        from approval_workflow import approval_reason_code
+        reason = approval_reason_code(execution.get('status')) or {
             'duplicate_operation': 'OPERATION_ALREADY_RECORDED',
             'operation_conflict': 'OPERATION_KEY_CONFLICT',
         }.get(execution.get('status'), 'SQLITE_EXECUTOR_RESULT')
