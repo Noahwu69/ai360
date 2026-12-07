@@ -7,6 +7,11 @@ running in the same interpreter. The mock executor never opens real resources.
 from __future__ import annotations
 
 import hashlib
+import math
+import threading
+import time
+from collections import OrderedDict
+from dataclasses import dataclass
 
 from agent_adapter import LocalAgentAdapter
 from agent_identity import LocalAgentBinding, LocalBindingProvider
@@ -41,8 +46,35 @@ def stable_event_id(binding: LocalAgentBinding, client_request_id: str) -> str:
                          binding.source_id, client_request_id))
 
 
+# In-memory operation handle lifecycle. These bounds only limit how long and
+# how many trusted-host handles this process keeps; they are NOT the replay
+# authority. At-most-once execution of a business operation is enforced by the
+# SQLite business_operations/security_events uniqueness constraints, so an
+# expired, evicted or released handle can be re-registered without ever
+# granting a second execution.
+DEFAULT_OPERATION_TTL_SECONDS = 600.0
+DEFAULT_MAX_LIVE_OPERATIONS = 4096
+
+
+@dataclass(frozen=True)
+class _OperationLease:
+    context: TrustedOperationContext
+    expires_at: float
+    single_use: bool
+
+
 class ToolGateway:
-    def __init__(self, *, store: SQLiteSecurityStore, tools: MockToolRegistry | None = None):
+    def __init__(self, *, store: SQLiteSecurityStore, tools: MockToolRegistry | None = None,
+                 operation_ttl_seconds: float = DEFAULT_OPERATION_TTL_SECONDS,
+                 max_live_operations: int = DEFAULT_MAX_LIVE_OPERATIONS,
+                 clock=time.monotonic):
+        if (type(operation_ttl_seconds) not in (int, float)
+                or not math.isfinite(operation_ttl_seconds) or operation_ttl_seconds <= 0):
+            raise ValueError("operation_ttl_seconds must be a finite positive number")
+        if type(max_live_operations) is not int or max_live_operations < 1:
+            raise ValueError("max_live_operations must be a positive int")
+        if not callable(clock):
+            raise TypeError("clock must be callable")
         if not isinstance(store, SQLiteSecurityStore):
             raise TypeError("SQLite store required")
         self._store = store
@@ -51,8 +83,95 @@ class ToolGateway:
             raise TypeError("invalid tool registry")
         self._bindings = LocalBindingProvider()
         self._events = create_default_registry()
-        self._operations: dict[object, TrustedOperationContext] = {}
+        # Insertion order == issue order, so the oldest lease is always first.
+        # Every access goes through _operations_lock: hosts may register and
+        # dispatch from several threads (e.g. a threaded MCP/HTTP front end).
+        self._operations: OrderedDict[object, _OperationLease] = OrderedDict()
+        self._operations_lock = threading.Lock()
+        self._operation_ttl = float(operation_ttl_seconds)
+        self._max_operations = max_live_operations
+        self._clock = clock
         self._issuer = object()
+
+    def _now(self) -> float | None:
+        """Monotonic time, or None when the clock cannot be trusted (fail closed)."""
+        try:
+            now = self._clock()
+        except Exception:
+            return None
+        if type(now) not in (int, float) or not math.isfinite(now):
+            return None
+        return float(now)
+
+    def _purge_expired_locked(self, now: float | None) -> None:
+        if now is None:
+            # Untrusted clock: no lease can be proven live, drop all of them.
+            self._operations.clear()
+            return
+        while self._operations:
+            handle, lease = next(iter(self._operations.items()))
+            if now < lease.expires_at:
+                break
+            del self._operations[handle]
+
+    def release_local_operation(self, operation: object) -> bool:
+        """Trusted HOST API: forget an operation handle once its call is terminal.
+
+        Returns True when a live handle was removed. Afterwards the handle is
+        rejected as UNTRUSTED_BUSINESS_OPERATION and can never execute. This
+        only frees process memory; the SQLite record of the operation (and
+        therefore replay protection for its operation_id) is unaffected.
+        """
+        with self._operations_lock:
+            try:
+                return self._operations.pop(operation, None) is not None
+            except TypeError:
+                return False
+
+    def live_operation_count(self) -> int:
+        """Number of operation handles currently held (after purging expired ones)."""
+        with self._operations_lock:
+            self._purge_expired_locked(self._now())
+            return len(self._operations)
+
+    def _lookup_lease(self, operation: object) -> _OperationLease | None:
+        """Return the live lease for a handle without consuming it."""
+        with self._operations_lock:
+            try:
+                lease = self._operations.get(operation)
+            except TypeError:
+                return None
+            if lease is None:
+                return None
+            now = self._now()
+            if now is None or not now < lease.expires_at:
+                # Expired leases are dropped eagerly and never honoured.
+                self._purge_expired_locked(now)
+                self._operations.pop(operation, None)
+                return None
+            return lease
+
+    def _claim_lease(self, operation: object, lease: _OperationLease) -> bool:
+        """Atomically re-check a validated lease right before the SQLite path.
+
+        Closes the window between validation and execution: a handle that was
+        released, evicted or expired meanwhile is refused, and a single-use
+        handle can be claimed by exactly one concurrent dispatch.
+        """
+        with self._operations_lock:
+            try:
+                current = self._operations.get(operation)
+            except TypeError:
+                return False
+            if current is not lease:
+                return False
+            now = self._now()
+            if now is None or not now < lease.expires_at:
+                self._operations.pop(operation, None)
+                return False
+            if lease.single_use:
+                del self._operations[operation]
+            return True
 
     def enroll_local_agent(self, *, adapter_id: str, principal_id: str, source_id: str) -> LocalAgentAdapter:
         """Trusted host setup ONLY. Never expose enrollment as an Agent API."""
@@ -61,8 +180,20 @@ class ToolGateway:
         return LocalAgentAdapter(self, handle)
 
     def register_local_operation(self, adapter: LocalAgentAdapter, *, operation_id: str,
-                                 tool_name: str, resource: str) -> object:
-        """Trusted HOST setup; never publish as untrusted Agent API."""
+                                 tool_name: str, resource: str,
+                                 single_use: bool = False) -> object:
+        """Trusted HOST setup; never publish as untrusted Agent API.
+
+        The returned handle is a bounded lease: it expires after the gateway's
+        operation TTL, the oldest lease is evicted once max_live_operations is
+        reached, and release_local_operation() drops it explicitly. With
+        ``single_use=True`` the handle is consumed by the first dispatch that
+        passes validation and replay pre-checks and is handed to event
+        processing (the only path that can execute), whatever its outcome.
+        Expired, evicted, released or consumed handles fail closed with
+        UNTRUSTED_BUSINESS_OPERATION; re-registering the same operation_id
+        yields a new handle but never a second execution (SQLite enforces it).
+        """
         if type(adapter) is not LocalAgentAdapter or adapter._gateway is not self:
             raise ValueError("adapter belongs to another gateway")
         binding = self._bindings.resolve(adapter._handle)
@@ -77,7 +208,18 @@ class ToolGateway:
             operation_id, tool_name, digest, binding.principal_id,
             binding.adapter_id, binding.source_id, self._issuer)
         handle = object()
-        self._operations[handle] = _register_issued(context)
+        if type(single_use) is not bool:
+            raise ValueError("single_use must be a bool")
+        with self._operations_lock:
+            now = self._now()
+            if now is None:
+                raise ValueError("gateway clock unavailable")
+            self._purge_expired_locked(now)
+            while len(self._operations) >= self._max_operations:
+                # Bounded memory: evict the oldest lease. It then fails closed.
+                self._operations.popitem(last=False)
+            self._operations[handle] = _OperationLease(
+                _register_issued(context), now + self._operation_ttl, single_use)
         return handle
 
     @staticmethod
@@ -132,10 +274,8 @@ class ToolGateway:
             return self._reject("UNKNOWN_TOOL")
         if definition.requires_resource and not intent.resource:
             return self._reject("MISSING_RESOURCE")
-        try:
-            op = self._operations.get(operation)
-        except TypeError:
-            op = None
+        lease = self._lookup_lease(operation)
+        op = lease.context if lease is not None else None
         if (not is_issued(op) or op.issuer is not self._issuer
             or op.adapter_id != binding.adapter_id or op.principal_id != binding.principal_id
             or op.source_id != binding.source_id):
@@ -155,7 +295,13 @@ class ToolGateway:
             # An execution request must never silently create the authority DB.
             if not self._store.path.is_file():
                 return self._reject("SQLITE_AUTHORITY_UNAVAILABLE", event_id=event_id, request_id=request_id)
-            self._store.get_request("__schema_healthcheck__")
+            try:
+                self._store.get_request("__schema_healthcheck__")
+            except Exception:
+                # Nothing has been written or executed yet (e.g. another process
+                # is still initializing the schema): a definite non-execution,
+                # not the "unknown" outcome reserved for post-claim failures.
+                return self._reject("SQLITE_AUTHORITY_UNAVAILABLE", event_id=event_id, request_id=request_id)
             # Compatibility read: OLD V1 events must continue to reject replays
             # by the SAME origin after upgrading the transport ID algorithm.
             # A V1 event belonging to ANOTHER source is not this origin's replay;
@@ -206,6 +352,10 @@ class ToolGateway:
                                      correlation_id=intent.correlation_id).to_dict()
             new_event["event_id"] = event_id
             validated = validate_event(new_event, self._events)
+            if not self._claim_lease(operation, lease):
+                # Released, evicted, expired or (single-use) claimed by a
+                # concurrent dispatch since validation. Nothing persisted yet.
+                return self._reject("UNTRUSTED_BUSINESS_OPERATION")
             context = ProcessingContext("local_simulator", binding.source_id, "agent", binding.principal_id,
                                         operation_context=op)
             outcome = process_secure_event(validated.to_dict(), context, registry=self._events, store=self._store, operation_context=op)
