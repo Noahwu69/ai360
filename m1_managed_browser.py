@@ -28,21 +28,248 @@ from m2_text_redaction import BoundedRedactor, RedactionPreviews
 from m2_submission_feedback import FeedbackOutcome, feedback_for
 
 
-_PAGE = b"""<!doctype html><meta charset=utf-8>
-<title>AI 360 managed-session lab</title>
-<form id="submit-form">
-<label for="text">Synthetic text</label>
-<textarea id="text" maxlength="2048" required></textarea>
-<button id="continue">Submit</button>
-<button id="new-operation" type="button">Start a new operation</button>
-</form>
-<output id="outcome" aria-live="polite"></output>
-<script src="/lab.js" defer></script>"""
+# Shared presentation for every page variant. Served as same-origin files because the
+# page CSP allows no inline style or script.
+_UI_STYLE = """/* AI 360 受管发送页：纯展示样式。脚本只依赖元素 id，不依赖这里的任何类名。 */
+:root {
+  color-scheme: light dark;
+  --bg: #f3f5f8; --surface: #ffffff; --subtle: #f6f8fb; --text: #18212d; --muted: #4f5b6b;
+  --border: #d9dfe7; --border-strong: #838e9e; --field: #ffffff; --field-readonly: #eef1f5;
+  --primary: #1d4ed8; --primary-hover: #1e40af; --on-primary: #ffffff;
+  --button: #ffffff; --button-hover: #eef2f7; --focus: #2563eb;
+  --info-fg: #1e3a8a; --info-bg: #eff4ff; --info-line: #3b6fe0;
+  --sent-fg: #05603a; --sent-bg: #ecfdf3; --sent-line: #12915b;
+  --blocked-fg: #9b1c14; --blocked-bg: #fef3f2; --blocked-line: #d92d20;
+  --unknown-fg: #7a2e0b; --unknown-bg: #fffaeb; --unknown-line: #dc6803;
+  --review-fg: #4a1fb8; --review-bg: #f4f1ff; --review-line: #7a5af8;
+  --shadow: 0 1px 2px rgb(16 24 40 / .06), 0 1px 3px rgb(16 24 40 / .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e131a; --surface: #161d27; --subtle: #1b2430; --text: #e7ecf2; --muted: #a7b1be;
+    --border: #2a3441; --border-strong: #6b7787; --field: #10161e; --field-readonly: #1e2733;
+    --primary: #7aa7ff; --primary-hover: #a1c0ff; --on-primary: #0b1424;
+    --button: #1d2632; --button-hover: #273240; --focus: #8ab4ff;
+    --info-fg: #c7d7fe; --info-bg: #172338; --info-line: #6c95f0;
+    --sent-fg: #a6f4c5; --sent-bg: #0f2a1d; --sent-line: #32d583;
+    --blocked-fg: #fecdca; --blocked-bg: #33171a; --blocked-line: #f97066;
+    --unknown-fg: #fedf89; --unknown-bg: #2e2111; --unknown-line: #fdb022;
+    --review-fg: #d9d6fe; --review-bg: #221c3d; --review-line: #9b8afb;
+    --shadow: 0 1px 2px rgb(0 0 0 / .4);
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+        "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+  padding: clamp(1rem, 4vw, 2.5rem) clamp(.75rem, 4vw, 2rem) 3rem;
+}
+body > * { max-width: 48rem; margin-inline: auto; }
+.app-header { margin-bottom: 1.25rem; }
+.app-brand { margin: 0; font-size: .8125rem; font-weight: 700; letter-spacing: .08em; color: var(--primary); }
+.app-header h1 { margin: .1rem 0 .35rem; font-size: clamp(1.5rem, 4vw, 1.875rem); line-height: 1.25; }
+.app-header p:last-child { margin: 0; color: var(--muted); }
+body > section {
+  position: relative; overflow: hidden;
+  margin-block: 0 1rem; padding: clamp(1rem, 3.5vw, 1.5rem);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+}
+body > p { color: var(--muted); font-size: .875rem; }
+h2 { margin: 0 0 .5rem; font-size: 1.125rem; line-height: 1.35; }
+p { margin: .5rem 0; }
+section > p:not(.note):not(.meta) { color: var(--muted); }
+.note { color: var(--muted); font-size: .875rem; }
+label { display: block; margin: 1rem 0 .35rem; font-weight: 600; }
+textarea, select, input[type="password"], input[type="file"] {
+  display: block; width: 100%; font: inherit; color: inherit; background: var(--field);
+  border: 1px solid var(--border-strong); border-radius: 10px; padding: .55rem .75rem;
+}
+textarea { min-height: 8.5rem; resize: vertical; }
+[data-reason-editor] textarea { min-height: 6rem; }
+textarea[readonly] { background: var(--field-readonly); }
+select:disabled, input:disabled, textarea:disabled { background: var(--field-readonly); color: var(--muted); cursor: not-allowed; }
+input[type="file"] { padding: .4rem .5rem; }
+input[type="file"]::file-selector-button {
+  margin-right: .75rem; padding: .35rem .8rem; font: inherit; font-weight: 600; color: var(--text);
+  background: var(--button); border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer;
+}
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+button {
+  min-height: 2.5rem; padding: .45rem 1rem; font: inherit; font-weight: 600; line-height: 1.4;
+  color: var(--text); background: var(--button); border: 1px solid var(--border-strong); border-radius: 10px; cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--button-hover); }
+#continue, #attachment-submit, #demo-login-form button,
+[id$="redaction-preview"], [id$="redaction-confirm"] {
+  color: var(--on-primary); background: var(--primary); border-color: var(--primary);
+}
+#continue:hover:not(:disabled), #attachment-submit:hover:not(:disabled), #demo-login-form button:hover:not(:disabled),
+[id$="redaction-preview"]:hover:not(:disabled), [id$="redaction-confirm"]:hover:not(:disabled) {
+  background: var(--primary-hover); border-color: var(--primary-hover);
+}
+button:disabled { opacity: .5; cursor: not-allowed; }
+section > button[id$="redaction-guide"] {
+  margin: 1rem .5rem 0 0; color: var(--review-fg); background: var(--review-bg); border-color: var(--review-line);
+}
+section > button[id$="redaction-guide"]:hover:not(:disabled) { background: var(--button-hover); }
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+textarea:focus-visible, select:focus-visible, input:focus-visible { outline-offset: 0; border-color: var(--focus); }
+output, [role="status"] { display: block; }
+output:empty, [role="status"]:empty, .meta:empty, pre:empty { display: none; }
+output {
+  --state-fg: var(--info-fg); --state-bg: var(--info-bg); --state-line: var(--info-line);
+  margin-top: 1rem; padding: .7rem .9rem; border-radius: 10px;
+  color: var(--state-fg); background: var(--state-bg); border-left: 4px solid var(--state-line);
+}
+output::before {
+  display: inline-block; margin-right: .5rem; padding: 0 .5rem; border-radius: 999px;
+  font-size: .75rem; font-weight: 700; line-height: 1.5rem; vertical-align: 1px;
+  color: var(--state-bg); background: var(--state-fg);
+}
+output[data-state="sent"] { --state-fg: var(--sent-fg); --state-bg: var(--sent-bg); --state-line: var(--sent-line); }
+output[data-state="blocked"], output[data-state="error"] { --state-fg: var(--blocked-fg); --state-bg: var(--blocked-bg); --state-line: var(--blocked-line); }
+output[data-state="unknown"] { --state-fg: var(--unknown-fg); --state-bg: var(--unknown-bg); --state-line: var(--unknown-line); }
+output[data-state="redacted"] { --state-fg: var(--review-fg); --state-bg: var(--review-bg); --state-line: var(--review-line); }
+output[data-state="sent"]::before { content: "已完成"; content: "已完成" / ""; }
+output[data-state="blocked"]::before { content: "已阻止"; content: "已阻止" / ""; }
+output[data-state="error"]::before { content: "未完成"; content: "未完成" / ""; }
+output[data-state="unknown"]::before { content: "需核实"; content: "需核实" / ""; }
+output[data-state="redacted"]::before { content: "待审阅"; content: "待审阅" / ""; }
+output[data-state="cancelled"]::before { content: "已取消"; content: "已取消" / ""; }
+pre {
+  max-height: 22rem; overflow: auto; margin: 1rem 0 0; padding: .75rem .9rem;
+  font: .875rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--subtle); border: 1px solid var(--border); border-radius: 10px;
+}
+.meta { margin: 1rem 0 0; font-size: .875rem; color: var(--muted); overflow-wrap: anywhere; }
+.meta + .meta { margin-top: .25rem; }
+details.rules { margin: .75rem 0; border: 1px solid var(--border); border-radius: 10px; background: var(--subtle); }
+details.rules > summary { padding: .55rem .9rem; font-weight: 600; cursor: pointer; border-radius: 10px; }
+details.rules[open] > summary { border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; }
+details.rules > p { margin: 0; padding: .55rem .9rem; color: var(--muted); font-size: .875rem; }
+details.rules > p + p { padding-top: 0; }
+.reason-panel, [id$="-application-alternatives"] {
+  margin-top: 1rem; padding: .9rem 1rem; background: var(--subtle);
+  border: 1px dashed var(--border-strong); border-radius: 10px;
+}
+.reason-panel label { margin-top: .5rem; }
+.reason-panel p, [id$="-application-alternatives"] p { margin-top: 0; color: var(--muted); font-size: .875rem; }
+.reason-panel [role="status"] { margin-top: .5rem; color: var(--muted); font-size: .875rem; }
+[id$="-application-alternatives"] button { margin: .25rem .5rem 0 0; }
+section[aria-busy="true"]::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 3px;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  background-size: 50% 100%; background-repeat: no-repeat;
+  animation: ai360-busy 1.1s linear infinite;
+}
+section[aria-busy="true"] .actions::after {
+  content: "正在处理…"; align-self: center; color: var(--muted); font-size: .875rem;
+}
+@keyframes ai360-busy { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  section[aria-busy="true"]::before { animation: none; background: var(--primary); opacity: .6; }
+}
+@media (max-width: 30rem) {
+  .actions { flex-direction: column; }
+  .actions button { width: 100%; }
+  section[aria-busy="true"] .actions::after { align-self: flex-start; }
+}
+@media (forced-colors: active) {
+  output { border: 1px solid CanvasText; }
+  output::before { color: Canvas; background: CanvasText; forced-color-adjust: none; }
+}
+""".encode('utf-8')
 
-_DEMO_LOGIN_PAGE = '''<section id="demo-login-section"><h2>本地演示登录</h2>
+_UI_SCRIPT = """'use strict';
+// Presentation only: maps the fixed result texts written by the page scripts to a
+// visual state, and marks a card busy while one of its requests is in flight.
+// It never reads or changes form values, tickets, storage or responses.
+(() => {
+  const states = [
+    ['unknown', /尚不确定|可能未知|无法确定|可能已开始发送|可能再次发送|^unknown$/],
+    ['sent', /发送已完成|^登录成功|^succeeded$/],
+    ['redacted', /^已替换|^已清空/],
+    ['cancelled', /^已取消/],
+    ['blocked', /被阻止|不允许|未获允许/],
+    ['error', /未发送|未执行|未成功|无效|无法|不能|失效|请选择|^not_executed$/],
+  ];
+  function classify(text) {
+    const value = text.trim();
+    if (!value) return '';
+    for (const [state, pattern] of states) if (pattern.test(value)) return state;
+    return 'info';
+  }
+  function reflect(node) {
+    const state = classify(node.textContent);
+    if (state) node.dataset.state = state; else delete node.dataset.state;
+  }
+  const watcher = new MutationObserver(records => {
+    for (const record of records) {
+      const target = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+      const node = target && target.closest('output');
+      if (node) reflect(node);
+    }
+  });
+  for (const node of document.querySelectorAll('output')) {
+    reflect(node);
+    watcher.observe(node, {childList: true, characterData: true, subtree: true});
+  }
+
+  // Busy indicator. The original fetch promise is returned unchanged.
+  let origin = null;
+  const remember = event => { origin = event.target instanceof Element ? event.target.closest('body > section') : null; };
+  document.addEventListener('click', remember, true);
+  document.addEventListener('submit', remember, true);
+  const pending = new Map();
+  const nativeFetch = window.fetch;
+  window.fetch = function (...args) {
+    const promise = nativeFetch.apply(this, args);
+    const section = origin;
+    if (section) {
+      pending.set(section, (pending.get(section) || 0) + 1);
+      section.setAttribute('aria-busy', 'true');
+      const done = () => {
+        const left = pending.get(section) - 1;
+        if (left > 0) { pending.set(section, left); return; }
+        pending.delete(section);
+        section.removeAttribute('aria-busy');
+      };
+      promise.then(done, done);
+    }
+    return promise;
+  };
+})();
+""".encode('utf-8')
+
+
+_PAGE = """<!doctype html><html lang="zh-CN"><meta charset=utf-8>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>AI 360 安全发送</title>
+<link rel="stylesheet" href="/ui.css">
+<script src="/ui.js" defer></script>
+<header class="app-header"><p class="app-brand">AI 360</p><h1>安全发送</h1>
+<p>内容发送前会在本机完成安全检查。检查未通过或无法完成时，内容不会发送。</p></header>
+<section id="text-section" aria-labelledby="text-section-title"><h2 id="text-section-title">文本提交</h2>
+<form id="submit-form">
+<label for="text">待发送文本</label>
+<textarea id="text" maxlength="2048" required></textarea>
+<div class="actions"><button id="continue">提交</button>
+<button id="new-operation" type="button">开始新操作</button></div>
+</form>
+<output id="outcome" role="status" aria-live="polite"></output>
+<script src="/lab.js" defer></script></section>""".encode('utf-8')
+
+_DEMO_LOGIN_PAGE = '''<section id="demo-login-section" aria-labelledby="demo-login-title"><h2 id="demo-login-title">本地演示登录</h2>
+<p id="demo-login-help">请输入在终端申请的一次性登录码。</p>
 <form id="demo-login-form"><label for="demo-bootstrap">一次性登录码</label>
-<input id="demo-bootstrap" type="password" autocomplete="off" required>
-<button type="submit">登录</button></form><output id="demo-login-outcome" aria-live="polite"></output>
+<input id="demo-bootstrap" type="password" autocomplete="off" aria-describedby="demo-login-help" required>
+<div class="actions"><button type="submit">登录</button></div></form><output id="demo-login-outcome" role="status" aria-live="polite"></output>
 <script src="/demo-login.js" defer></script></section>'''.encode('utf-8')
 
 _DEMO_LOGIN_SCRIPT = ''''use strict';
@@ -66,7 +293,7 @@ demoForm.addEventListener('submit', async event => {
   finally { button.disabled = false; }
 });'''.encode('utf-8')
 
-_SCRIPT = b"""const form = document.querySelector("#submit-form");
+_SCRIPT = """const form = document.querySelector("#submit-form");
 const output = document.querySelector("#outcome");
 const field = form.querySelector("#text");
 const submit = document.querySelector("#continue");
@@ -75,7 +302,7 @@ const storageKey = "m1-managed-operation";
 let pending = JSON.parse(sessionStorage.getItem(storageKey) || "null");
 function showOperation() {
     field.readOnly = pending !== null;
-    submit.textContent = pending ? "Continue this operation" : "Submit";
+    submit.textContent = pending ? "继续此操作" : "提交";
 }
 if (pending) field.value = pending.text;
 showOperation();
@@ -118,7 +345,7 @@ form.addEventListener("submit", async (event) => {
         submit.disabled = false;
         start.disabled = false;
     }
-});"""
+});""".encode('utf-8')
 
 _FEEDBACK_SCRIPT = """'use strict';
 function ai360Feedback(result) {
@@ -303,31 +530,33 @@ def _application_choices(catalog):
 
 
 def _business_reason_controls(channel):
-    return f"""<div id="{channel}-business-reason" role="group" aria-label="业务理由草稿" hidden>
+    return f"""<div id="{channel}-business-reason" class="reason-panel" role="group" aria-label="业务理由草稿" hidden>
 <button type="button" data-action="open">填写业务理由</button>
 <div data-reason-editor hidden>
 <p id="{channel}-business-reason-help">仅供本人核对，尚未提交。离席前请主动清理。点击“关闭草稿”只清除本栏。刷新当前页（F5 或 Ctrl+R）会清除本页所有业务理由草稿，并结束本页其他编辑。最多 500 个字符单位，部分表情计为两个。</p>
 <label for="{channel}-business-reason-input">业务理由</label>
 <textarea id="{channel}-business-reason-input" aria-describedby="{channel}-business-reason-help"
  maxlength="500" autocomplete="off" spellcheck="false"></textarea>
-<button type="button" data-action="review" disabled>核对理由</button>
+<div class="actions"><button type="button" data-action="review" disabled>核对理由</button>
 <button type="button" data-action="edit" hidden>修改理由</button>
-<button type="button" data-action="close">关闭草稿</button>
+<button type="button" data-action="close">关闭草稿</button></div>
 </div>
 <div role="status" aria-atomic="true"></div>
 </div>"""
 
 
-_ATTACHMENT_PAGE = """<section><h2>Text attachment</h2><p>Choose one UTF-8 .txt file, up to 8192 bytes and 2048 characters; no BOM. Start a new operation to change the file.</p>
-<label for="attachment-app_id">Application</label><select id="attachment-app_id">__OPTIONS__</select>
-<form id="attachment-form"><input id="attachment-file" type="file" accept=".txt" required>
-<button id="attachment-submit">Submit attachment</button>
-<button id="attachment-new-operation" type="button">Start a new attachment operation</button></form>
-<output id="attachment-outcome" aria-live="polite"></output>
+_ATTACHMENT_INTRO = '文本附件</h2><p>选择单个 UTF-8 无 BOM 的 TXT 文件；最多 8192 字节、2048 字符。更换文件请开始新操作。'
+_ATTACHMENT_PAGE = ("""<section id="attachment-section" aria-labelledby="attachment-section-title"><h2 id="attachment-section-title">"""
++ _ATTACHMENT_INTRO + """</p>
+<label for="attachment-app_id">应用</label><select id="attachment-app_id">__OPTIONS__</select>
+<form id="attachment-form"><label for="attachment-file">附件文件</label><input id="attachment-file" type="file" accept=".txt" required>
+<div class="actions"><button id="attachment-submit">提交附件</button>
+<button id="attachment-new-operation" type="button">开始新的附件操作</button></div></form>
+<output id="attachment-outcome" role="status" aria-live="polite"></output>
 <div id="attachment-application-alternatives" role="group" aria-label="可选应用" hidden></div>
 __BUSINESS_REASON__
 <button id="attachment-redaction-guide" type="button" hidden>进入脱敏预览</button></section>
-<script src="/attachment.js" defer></script>""".encode('utf-8')
+<script src="/attachment.js" defer></script>""").encode('utf-8')
 _ATTACHMENT_SCRIPT = """const af = document.querySelector('#attachment-form');
 const file = document.querySelector('#attachment-file');
 const appChoice = document.querySelector('#attachment-app_id');
@@ -408,18 +637,20 @@ af.addEventListener('submit', async event => {
   finally { attachmentBusy = false; ab.disabled = false; an.disabled = false; state(); }
 });""".encode("utf-8")
 
-_REDACTION_PAGE = """<section id="redaction-section"><h2>正文脱敏预览</h2>
+_REDACTION_PAGE = """<section id="redaction-section" aria-labelledby="redaction-section-title"><h2 id="redaction-section-title">正文脱敏预览</h2>
+<details class="rules"><summary>支持识别的内容与限制</summary>
 <p>身份证号、居民身份证号字段须独占一行。中英文冒号及两侧空格或制表符均可。连续 17 位半角数字后接一位数字、X 或 x 即受保护，包括校验位有误的值。请核对预览中的替换标记。</p>
 <p>支持完整私钥块。GitHub 令牌支持 ghp_、gho_、ghu_、ghr_ 后接 36 位字母数字，以及 github_pat_ 后接 82 位字母、数字或下划线。安装令牌支持 ghs_ 经典短格式及带应用 ID 和三段 JWT 的变长格式。识别区分大小写，按结构及边界匹配，同形文本也会命中。</p>
 <p>联系方式仅支持单独一行的手机、手机号、mobile、phone 或邮箱、email 字段，中英文冒号，字段名和冒号周围可用空格或制表符。手机限连续 11 位 ASCII 数字且以 13–19 开头。邮箱本地部分限 ASCII 字母数字及 ._%+-，点不能首尾或连续；域名须包含点及字母末段，仅限 ASCII 字母数字和内部连字符。裸值、行内表达、多个值、CSV/JSON 及其他格式可能未识别；未命中不代表安全，也不验证号码或邮箱真实性。</p>
-<p>服务重启后预览会失效；预览失效不能证明之前的发送没有发生，请先核实。</p>
+</details>
+<p class="note">服务重启后预览会失效；预览失效不能证明之前的发送没有发生，请先核实。</p>
 <label for="redaction-app_id">应用</label><select id="redaction-app_id">__OPTIONS__</select>
 <label for="redaction-text">文本</label><textarea id="redaction-text" maxlength="4096"></textarea>
-<button id="redaction-preview" type="button">生成脱敏预览</button>
+<div class="actions"><button id="redaction-preview" type="button">生成脱敏预览</button>
 <button id="redaction-confirm" type="button" disabled>确认发送预览</button>
 <button id="redaction-cancel" type="button" disabled>取消</button>
-<button id="redaction-new-operation" type="button" hidden>开始新的独立操作</button>
-<pre id="redaction-result"></pre><output id="redaction-outcome" aria-live="polite"></output>
+<button id="redaction-new-operation" type="button" hidden>开始新的独立操作</button></div>
+<pre id="redaction-result" tabindex="0" aria-label="脱敏预览内容"></pre><output id="redaction-outcome" role="status" aria-live="polite"></output>
 __BUSINESS_REASON__</section>
 <script src="/redaction.js" defer></script>""".replace('__BUSINESS_REASON__', _business_reason_controls('redaction')).encode('utf-8')
 
@@ -538,19 +769,21 @@ rn.addEventListener('click', () => {
 });
 reviewState();""".encode('utf-8')
 
-_ATTACHMENT_REDACTION_PAGE = """<section id="attachment-redaction-section"><h2>TXT 附件脱敏预览</h2>
+_ATTACHMENT_REDACTION_PAGE = """<section id="attachment-redaction-section" aria-labelledby="attachment-redaction-section-title"><h2 id="attachment-redaction-section-title">TXT 附件脱敏预览</h2>
+<details class="rules"><summary>支持识别的内容与限制</summary>
 <p>身份证号、居民身份证号字段须独占一行。中英文冒号及两侧空格或制表符均可。连续 17 位半角数字后接一位数字、X 或 x 即受保护，包括校验位有误的值。请核对预览中的替换标记。</p>
 <p>支持完整私钥块。GitHub 令牌支持 ghp_、gho_、ghu_、ghr_ 后接 36 位字母数字，以及 github_pat_ 后接 82 位字母、数字或下划线。安装令牌支持 ghs_ 经典短格式及带应用 ID 和三段 JWT 的变长格式。识别区分大小写，按结构及边界匹配，同形文本也会命中。</p>
 <p>联系方式仅支持单独一行的手机、手机号、mobile、phone 或邮箱、email 字段，中英文冒号，字段名和冒号周围可用空格或制表符。手机限连续 11 位 ASCII 数字且以 13–19 开头。邮箱本地部分限 ASCII 字母数字及 ._%+-，点不能首尾或连续；域名须包含点及字母末段，仅限 ASCII 字母数字和内部连字符。裸值、行内表达、多个值、CSV/JSON 及其他格式可能未识别；未命中不代表安全，也不验证号码或邮箱真实性。</p>
-<p>服务重启后预览会失效；预览失效不能证明之前的发送没有发生，请先核实。</p>
+</details>
+<p class="note">服务重启后预览会失效；预览失效不能证明之前的发送没有发生，请先核实。</p>
 <label for="attachment-redaction-app_id">应用</label><select id="attachment-redaction-app_id">__OPTIONS__</select>
 <label for="attachment-redaction-file">单个 UTF-8 .txt 文件</label><input id="attachment-redaction-file" type="file" accept=".txt">
-<button id="attachment-redaction-preview" type="button">生成附件脱敏预览</button>
+<div class="actions"><button id="attachment-redaction-preview" type="button">生成附件脱敏预览</button>
 <button id="attachment-redaction-confirm" type="button" disabled>确认发送预览</button>
 <button id="attachment-redaction-cancel" type="button" disabled>取消</button>
-<button id="attachment-redaction-new-operation" type="button" hidden>开始新的独立操作</button>
-<p id="attachment-redaction-metadata"></p><pre id="attachment-redaction-result"></pre>
-<output id="attachment-redaction-outcome" aria-live="polite"></output>
+<button id="attachment-redaction-new-operation" type="button" hidden>开始新的独立操作</button></div>
+<p id="attachment-redaction-metadata" class="meta"></p><pre id="attachment-redaction-result" tabindex="0" aria-label="脱敏预览内容"></pre>
+<output id="attachment-redaction-outcome" role="status" aria-live="polite"></output>
 __BUSINESS_REASON__</section>
 <script src="/attachment-redaction.js" defer></script>""".replace(
     '__BUSINESS_REASON__', _business_reason_controls('attachment-redaction')).encode('utf-8')
@@ -581,17 +814,17 @@ def _attachment_redaction_script():
 
 _ATTACHMENT_REDACTION_SCRIPT = _attachment_redaction_script()
 
-_CSV_REDACTION_PAGE = """<section id="csv-redaction-section"><h2>联系人 CSV 脱敏预览</h2>
+_CSV_REDACTION_PAGE = """<section id="csv-redaction-section" aria-labelledby="csv-redaction-section-title"><h2 id="csv-redaction-section-title">联系人 CSV 脱敏预览</h2>
 <p>清空手机和邮箱列的非空单元格。如有“身份证号”或“居民身份证号”列，将移除整列。姓名、公司及其他列内容将保留，请审阅后再确认发送。</p>
 <label for="csv-redaction-app_id">应用</label><select id="csv-redaction-app_id">__OPTIONS__</select>
 <label for="csv-redaction-file">单个 UTF-8 .csv 文件</label><input id="csv-redaction-file" type="file" accept=".csv">
-<button id="csv-redaction-preview" type="button">预览脱敏后的文件</button>
+<div class="actions"><button id="csv-redaction-preview" type="button">预览脱敏后的文件</button>
 <button id="csv-redaction-confirm" type="button" disabled>确认发送预览</button>
 <button id="csv-redaction-cancel" type="button" disabled>取消</button>
-<button id="csv-redaction-new-operation" type="button" hidden>开始新的独立操作</button>
-<p id="csv-redaction-metadata"></p><p id="csv-redaction-columns"></p>
-<pre id="csv-redaction-result"></pre>
-<output id="csv-redaction-outcome" aria-live="polite"></output>
+<button id="csv-redaction-new-operation" type="button" hidden>开始新的独立操作</button></div>
+<p id="csv-redaction-metadata" class="meta"></p><p id="csv-redaction-columns" class="meta"></p>
+<pre id="csv-redaction-result" tabindex="0" aria-label="脱敏预览内容"></pre>
+<output id="csv-redaction-outcome" role="status" aria-live="polite"></output>
 __BUSINESS_REASON__</section>
 <script src="/csv-redaction.js" defer></script>""".replace(
     '__BUSINESS_REASON__', _business_reason_controls('csv-redaction')).encode('utf-8')
@@ -1073,7 +1306,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "same-origin")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
-                         "default-src 'none'; script-src 'self'; connect-src 'self'; "
+                         "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
                          "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         if cookie:
             self.send_header("Set-Cookie", f"{self.server.cookie_name}={cookie}; "
@@ -1142,9 +1375,9 @@ class _Handler(BaseHTTPRequestHandler):
             if self.server.submission.catalog is not None:
                 choices = _application_choices(self.server.submission.catalog)
                 page = page.replace(b'<label for="text">',
-                    ('<label for="app_id">Application</label><select id="app_id">' + choices + '</select><label for="text">').encode())
-                page = page.replace(b'<output id="outcome" aria-live="polite"></output>',
-                    ('<output id="outcome" aria-live="polite"></output>'
+                    ('<label for="app_id">应用</label><select id="app_id">' + choices + '</select><label for="text">').encode('utf-8'))
+                page = page.replace(b'<output id="outcome" role="status" aria-live="polite"></output>',
+                    ('<output id="outcome" role="status" aria-live="polite"></output>'
                      '<div id="text-application-alternatives" role="group" aria-label="可选应用" hidden></div>'
                      + _business_reason_controls('text') +
                      '<button id="text-redaction-guide" type="button" hidden>进入脱敏预览</button>').encode('utf-8'))
@@ -1157,7 +1390,7 @@ class _Handler(BaseHTTPRequestHandler):
                     kind = 'tsv' if self.server.tsv_enabled else 'csv'
                     title = kind.upper()
                     attachment_page = attachment_page.replace(
-                        b'Text attachment</h2><p>Choose one UTF-8 .txt file, up to 8192 bytes and 2048 characters; no BOM. Start a new operation to change the file.',
+                        _ATTACHMENT_INTRO.encode('utf-8'),
                         f'文本或联系人表附件</h2><p>选择单个 UTF-8 无 BOM 的 TXT 或限定格式 {title}；最多 8192 字节、2048 字符。更换文件请开始新操作。'.encode('utf-8'))
                     attachment_page = attachment_page.replace(
                         b'accept=".txt"', f'accept=".txt,.{kind}" data-table-kind="{kind}"'.encode('ascii'))
@@ -1166,10 +1399,13 @@ class _Handler(BaseHTTPRequestHandler):
                                    '逗号分隔，1 至 100 行数据，列数一致；可使用双引号，字段内不换行。')
                     enabled = self.server.tsv_redaction_enabled or self.server.csv_redaction_enabled
                     review_help = '' if enabled else f'{title} 不支持脱敏；'
-                    attachment_page += (f'<p>{title} 表头仅支持手机/手机号/mobile/phone、邮箱/email，'
+                    format_note = (f'<p class="note">{title} 表头仅支持手机/手机号/mobile/phone、邮箱/email，'
                                         '可选姓名/name、公司/company；至少一列手机或邮箱，不能重复。'
                                         f'{format_help}非空联系方式必须符合固定格式并将阻断。{review_help}文件名不检查。'
                                         '改名 TXT 或粘贴文本按旧规则处理。</p>').encode('utf-8')
+                    # Keep the table-format rules inside the attachment card, next to the file input.
+                    attachment_page = attachment_page.replace(
+                        b'<label for="attachment-app_id">', format_note + b'<label for="attachment-app_id">', 1)
                     if enabled:
                         attachment_page = attachment_page.replace(
                             b'</button></section>',
@@ -1186,8 +1422,14 @@ class _Handler(BaseHTTPRequestHandler):
             if self.server.tsv_redaction_enabled:
                 page += _TSV_REDACTION_PAGE.replace(b'__OPTIONS__', choices.encode())
             if self.server.local_demo_login:
-                page += _DEMO_LOGIN_PAGE
+                # Sign-in comes first in reading and tab order. demo-login.js only calls the
+                # feedback.js helper from its submit handler, so running before it is safe.
+                page = page.replace(b'</header>', b'</header>' + _DEMO_LOGIN_PAGE, 1)
             return self._send(200, page, "text/html; charset=utf-8")
+        if self._host_ok() and self.path == "/ui.css":
+            return self._send(200, _UI_STYLE, "text/css; charset=utf-8")
+        if self._host_ok() and self.path == "/ui.js":
+            return self._send(200, _UI_SCRIPT, "text/javascript; charset=utf-8")
         if self._host_ok() and self.path == "/demo-login.js" and self.server.local_demo_login:
             return self._send(200, _DEMO_LOGIN_SCRIPT, "text/javascript; charset=utf-8")
         if self._host_ok() and self.path == "/attachment-redaction.js" and self.server.attachment_redaction_enabled:
