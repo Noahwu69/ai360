@@ -1,0 +1,4 @@
+# Core simulator, M1/M2 labs: Python 3.12 standard library only.
+# Optional: HTTP adapter in main.py
+fastapi>=0.110
+pydantic>=2
