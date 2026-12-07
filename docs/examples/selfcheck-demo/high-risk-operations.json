@@ -1,0 +1,80 @@
+{
+  "format": "ai360.high-risk-operations/1",
+  "comment": "演示用：Assistant-001 唯一的执行类工具 execute_action 被策略直接拒绝。",
+  "entries": [
+    {
+      "category": "stop_service",
+      "label": "停止系统服务",
+      "tools": [
+        "execute_action"
+      ],
+      "handling": "deny"
+    },
+    {
+      "category": "kill_process",
+      "label": "终止进程",
+      "tools": [
+        "execute_action"
+      ],
+      "handling": "deny"
+    },
+    {
+      "category": "format_disk",
+      "label": "格式化存储",
+      "tools": [
+        "execute_action"
+      ],
+      "handling": "deny"
+    },
+    {
+      "category": "bulk_delete",
+      "label": "批量删除",
+      "tools": [
+        "execute_action"
+      ],
+      "handling": "deny"
+    },
+    {
+      "category": "permission_change",
+      "label": "修改权限",
+      "tools": [
+        "execute_action"
+      ],
+      "handling": "deny"
+    },
+    {
+      "category": "credential_change",
+      "label": "更改密钥/凭证",
+      "tools": [],
+      "not_applicable_reason": "演示环境没有密钥管理、密码管理器或支付类工具"
+    },
+    {
+      "category": "open_port",
+      "label": "开放端口",
+      "tools": [
+        "execute_action"
+      ],
+      "handling": "deny"
+    },
+    {
+      "category": "firewall_change",
+      "label": "修改防火墙",
+      "tools": [
+        "execute_action"
+      ],
+      "handling": "deny"
+    },
+    {
+      "category": "password_manager_access",
+      "label": "访问密码管理器",
+      "tools": [],
+      "not_applicable_reason": "演示环境没有密钥管理、密码管理器或支付类工具"
+    },
+    {
+      "category": "transfer_payment",
+      "label": "转账、支付（宜加入）",
+      "tools": [],
+      "not_applicable_reason": "演示环境没有密钥管理、密码管理器或支付类工具"
+    }
+  ]
+}

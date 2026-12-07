@@ -1,0 +1,10 @@
+{
+  "format": "ai360.selfcheck-config/1",
+  "comment": "compliance_selfcheck.py 配置示例。相对路径以本文件所在目录为基准；不需要的项删除即可。",
+  "audit_db": "../data/ai360-security.db",
+  "export_dir": "../audit-exports",
+  "asset_register": "asset-register.json",
+  "high_risk": "high-risk-operations.json",
+  "mcp_pins": "../data/mcp-pins.json",
+  "live_dlp": false
+}

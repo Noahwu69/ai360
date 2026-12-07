@@ -1,0 +1,67 @@
+{
+  "format": "ai360.asset-register/1",
+  "comment": "演示用合成数据，对应 agent_policies.py 中的 Assistant-001。不是真实部署。",
+  "register_version": "demo-2026-12-07",
+  "agents": [
+    {
+      "agent_id": "Assistant-001",
+      "agent": {
+        "name": "演示助手",
+        "purpose": "读取演示文件、检索通用知识库（教学演示）",
+        "business_owner": "课程实验组（合成）",
+        "version": "demo"
+      },
+      "deployment": {
+        "host": "本机演示环境",
+        "environment": "教学",
+        "network_exposure": "localhost_only"
+      },
+      "owners": {
+        "developer": "ai360 演示",
+        "responsible_person": "演示负责人（合成）",
+        "contact": "demo@example.com"
+      },
+      "model": {
+        "provider": "合成大模型服务（演示）",
+        "model_name": "demo-model",
+        "official_api": true,
+        "filing_number": "演示环境不调用真实大模型，无备案编号"
+      },
+      "tools": [
+        {
+          "name": "read_file",
+          "source": "内置模拟工具"
+        },
+        {
+          "name": "search_knowledge",
+          "source": "内置模拟工具"
+        },
+        {
+          "name": "execute_action",
+          "source": "内置模拟工具"
+        }
+      ],
+      "access_control": {
+        "allowed_resources": [
+          "demo_files/guide.txt",
+          "knowledge/general"
+        ],
+        "working_directory": "demo_files",
+        "runs_as_admin": false
+      },
+      "authorization": {
+        "approver": "演示审批人（合成）",
+        "approved_at": "2026-12-07",
+        "scope": "只读演示资源",
+        "expires_at": "2027-06-30"
+      },
+      "reviews": [
+        {
+          "date": "2026-12-07",
+          "reviewer": "演示审查人（合成）",
+          "result": "首次登记，无异常"
+        }
+      ]
+    }
+  ]
+}

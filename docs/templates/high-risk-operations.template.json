@@ -1,0 +1,76 @@
+{
+  "format": "ai360.high-risk-operations/1",
+  "comment": "模板：TC260-PG-20266A 8 g 高风险操作清单。每个类别要么在 tools 中列出对应的工具（这些工具在 Agent 策略中必须是 deny 或 review），要么在 not_applicable_reason 写明不适用原因。handling：deny=直接阻断，review=二次确认（需要 #19 审批流程才能真正放行）。本模板不是法律意见。",
+  "entries": [
+    {
+      "category": "stop_service",
+      "label": "停止系统服务",
+      "tools": [],
+      "handling": "<deny / review>",
+      "not_applicable_reason": "<若本部署没有此类操作，写明原因；否则删除本字段并填写 tools>"
+    },
+    {
+      "category": "kill_process",
+      "label": "终止进程",
+      "tools": [],
+      "handling": "<deny / review>",
+      "not_applicable_reason": "<若本部署没有此类操作，写明原因；否则删除本字段并填写 tools>"
+    },
+    {
+      "category": "format_disk",
+      "label": "格式化存储",
+      "tools": [],
+      "handling": "<deny / review>",
+      "not_applicable_reason": "<若本部署没有此类操作，写明原因；否则删除本字段并填写 tools>"
+    },
+    {
+      "category": "bulk_delete",
+      "label": "批量删除",
+      "tools": [],
+      "handling": "<deny / review>",
+      "not_applicable_reason": "<若本部署没有此类操作，写明原因；否则删除本字段并填写 tools>"
+    },
+    {
+      "category": "permission_change",
+      "label": "修改权限",
+      "tools": [],
+      "handling": "<deny / review>",
+      "not_applicable_reason": "<若本部署没有此类操作，写明原因；否则删除本字段并填写 tools>"
+    },
+    {
+      "category": "credential_change",
+      "label": "更改密钥/凭证",
+      "tools": [],
+      "handling": "<deny / review>",
+      "not_applicable_reason": "<若本部署没有此类操作，写明原因；否则删除本字段并填写 tools>"
+    },
+    {
+      "category": "open_port",
+      "label": "开放端口",
+      "tools": [],
+      "handling": "<deny / review>",
+      "not_applicable_reason": "<若本部署没有此类操作，写明原因；否则删除本字段并填写 tools>"
+    },
+    {
+      "category": "firewall_change",
+      "label": "修改防火墙",
+      "tools": [],
+      "handling": "<deny / review>",
+      "not_applicable_reason": "<若本部署没有此类操作，写明原因；否则删除本字段并填写 tools>"
+    },
+    {
+      "category": "password_manager_access",
+      "label": "访问密码管理器",
+      "tools": [],
+      "handling": "<deny / review>",
+      "not_applicable_reason": "<若本部署没有此类操作，写明原因；否则删除本字段并填写 tools>"
+    },
+    {
+      "category": "transfer_payment",
+      "label": "转账、支付（宜加入）",
+      "tools": [],
+      "handling": "<deny / review>",
+      "not_applicable_reason": "<若本部署没有此类操作，写明原因；否则删除本字段并填写 tools>"
+    }
+  ]
+}

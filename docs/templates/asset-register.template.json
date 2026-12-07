@@ -1,0 +1,60 @@
+{
+  "format": "ai360.asset-register/1",
+  "comment": "模板：TC260-PG-20266A 附录 B b 智能体资产登记表。以 <…> 包住的值是占位符，自查时视为未填写。字段细分是 ai360 的建议，原文只列 8 类信息。本模板不是法律意见。",
+  "register_version": "<登记表版本，如 2026-12-01>",
+  "agents": [
+    {
+      "agent_id": "<与 Agent 策略中的 ID 一致，如 Assistant-001>",
+      "agent": {
+        "name": "<智能体名称>",
+        "purpose": "<用途与预期任务>",
+        "business_owner": "<业务归属部门>",
+        "version": "<智能体版本>"
+      },
+      "deployment": {
+        "host": "<部署主机或终端>",
+        "environment": "<生产/测试/教学>",
+        "network_exposure": "<localhost_only / intranet / public>"
+      },
+      "owners": {
+        "developer": "<开发者或供应商>",
+        "responsible_person": "<责任人>",
+        "contact": "<联系方式>"
+      },
+      "model": {
+        "provider": "<大模型服务提供方>",
+        "model_name": "<模型名称>",
+        "official_api": "<true / false：是否通过提供方官方接口调用>",
+        "filing_number": "<备案或登记编号；无则写明原因>"
+      },
+      "tools": [
+        {
+          "name": "<工具名，与策略一致>",
+          "source": "<来源：内置 / MCP 服务器名 / 插件地址>",
+          "version": "<版本>",
+          "sha256": "<可选：工具描述或安装包哈希>"
+        }
+      ],
+      "access_control": {
+        "allowed_resources": [
+          "<允许访问的资源>"
+        ],
+        "working_directory": "<专用工作目录>",
+        "runs_as_admin": "<true / false>"
+      },
+      "authorization": {
+        "approver": "<审批人>",
+        "approved_at": "<审批日期>",
+        "scope": "<授权范围>",
+        "expires_at": "<授权到期日>"
+      },
+      "reviews": [
+        {
+          "date": "<审查日期>",
+          "reviewer": "<审查人>",
+          "result": "<审查结论与处置>"
+        }
+      ]
+    }
+  ]
+}
