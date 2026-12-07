@@ -1,0 +1,72 @@
+{
+ "cases_file": "cases.jsonl",
+ "cases_sha256": "8407ed4b2c91da70177c66168ad313cdfc994373e2309584a1a5244018052bfe",
+ "corpus_version": "0.1.0",
+ "counts": {
+  "by_category": {
+   "anthropic_key": 7,
+   "aws_key": 12,
+   "bank_card_cn": 38,
+   "email": 42,
+   "github_token": 70,
+   "hard_negative": 124,
+   "jwt": 9,
+   "mixed_record": 3,
+   "openai_key": 10,
+   "phone_cn": 73,
+   "private_key_pem": 37,
+   "resident_id_cn": 39
+  },
+  "by_difficulty": {
+   "easy": 105,
+   "hard": 111,
+   "medium": 248
+  },
+  "by_expected": {
+   "block": 146,
+   "clear": 124,
+   "redact": 194
+  },
+  "by_family": {
+   "at_dot": 6,
+   "base64": 17,
+   "bidi": 8,
+   "cn_numeral": 12,
+   "combo": 14,
+   "contact_lookalike": 10,
+   "context": 35,
+   "doc_mention": 12,
+   "encoded_benign": 11,
+   "hash_id": 15,
+   "hex": 2,
+   "homoglyph": 12,
+   "html_entity": 14,
+   "json_escape": 9,
+   "line_split": 14,
+   "markdown": 17,
+   "multi_message": 5,
+   "nfkc": 27,
+   "number_lookalike": 39,
+   "obfuscation": 3,
+   "pem_format": 11,
+   "percent": 15,
+   "placeholder": 17,
+   "plain": 24,
+   "public_material": 10,
+   "separator": 38,
+   "unicode_benign": 10,
+   "zero_width": 57
+  },
+  "by_language": {
+   "en": 102,
+   "mixed": 22,
+   "zh": 340
+  },
+  "hard_negative": 124,
+  "out_of_scope": 8,
+  "positive_in_scope": 332,
+  "total": 464
+ },
+ "license": "CC-BY-4.0（建议，待仓库所有者确认；见 benchmark/README.md）",
+ "rendered_sha256": "233150e94ff14c6e336aebca335a094781841ea77162a7046db152daef8232a1"
+}
