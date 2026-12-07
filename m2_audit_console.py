@@ -13,23 +13,132 @@ from m2_dashboard import Dashboard, DashboardError
 from m2_table_dashboard import TableDashboard
 from m2_wizard_dashboard import WizardDashboard
 
-_PAGE = '''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>本地安全事件</title>
-<style>body{font:16px system-ui;margin:2rem;max-width:1100px}label{display:inline-block;margin:.4rem}input,select,button{font:inherit;padding:.3rem}table{border-collapse:collapse;width:100%}td,th{padding:.5rem;border:1px solid #bbb;text-align:left}#message{color:#864000}button[aria-pressed="true"]{font-weight:bold;border:2px solid currentColor} [hidden]{display:none}</style></head><body>
-<h1>本地安全事件</h1><p>请在独立管理浏览器会话中打开，勿与员工提交页面共用会话。</p><p>只读视图；仅包含获准范围且具有可信归属的决策步骤。历史未归属记录、预览取消及无归属故障不在此视图。</p>
-<form id="login"><label>一次性查看凭据 <input id="token" type="password" autocomplete="off" required></label><button>进入</button></form>
-<section id="viewer" hidden><form id="search"><label>起始 UTC <input name="start" placeholder="YYYY-MM-DD HH:MM:SS"></label><label>结束 UTC（不含）<input name="end" placeholder="YYYY-MM-DD HH:MM:SS"></label><label>主体代称 <input name="principal"></label><label>来源 <input name="source"></label><label>动作 <input name="action"></label><label>裁决 <select name="decision"><option value="">全部</option><option>allow</option><option>deny</option><option>review</option><option>restrict</option></select></label><label>处置 <input name="outcome"></label><button>查询</button></form>
-<p role="group" aria-label="处置快捷筛选">
+_PAGE = '''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>本地安全事件</title>
+<style>
+:root{--bg:#f4f6f9;--panel:#fff;--panel-2:#f8fafc;--text:#1c2430;--muted:#5b6675;--line:#dde3ea;--accent:#2f5bd3;--accent-fg:#fff;--focus:#2f5bd3;--field-line:#7d8796;--zebra:#f7f9fc;--hover:#eef3ff;
+--ok:#17663a;--ok-bg:#e3f5ea;--bad:#a32020;--bad-bg:#fde8e8;--warn:#8a5300;--warn-bg:#fff1d6;--info:#5a3ea8;--info-bg:#eee8fb;--neutral-bg:#eceff3;--shadow:0 1px 2px rgba(20,30,50,.06),0 2px 8px rgba(20,30,50,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#10141a;--panel:#171c24;--panel-2:#1c222c;--text:#e4e8ee;--muted:#9aa4b2;--line:#2c3440;--accent:#7aa2ff;--accent-fg:#0b1020;--focus:#9bb8ff;--field-line:#6b7686;--zebra:#1a2029;--hover:#212a38;
+--ok:#7fdca0;--ok-bg:#12321f;--bad:#ff9a9a;--bad-bg:#3a1717;--warn:#f3c26b;--warn-bg:#352711;--info:#c3b2ff;--info-bg:#271f3f;--neutral-bg:#252c36;--shadow:none}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:1.25rem 1rem 3rem}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin-bottom:.75rem}
+h1{font-size:1.45rem;margin:0}h2{font-size:1.1rem;margin:1.25rem 0 .5rem}h3{font-size:1rem;margin:.75rem 0 .4rem}
+.tag{display:inline-block;font-size:.75rem;padding:.1rem .5rem;border-radius:999px;background:var(--neutral-bg);color:var(--muted);border:1px solid var(--line)}
+.note{color:var(--muted);font-size:.88rem;margin:.25rem 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:1rem;margin:.75rem 0}
+label{display:flex;flex-direction:column;gap:.2rem;font-size:.82rem;color:var(--muted)}
+input,select,button{font:inherit;color:inherit}
+input,select{width:100%;height:2.25rem;background:var(--panel-2);border:1px solid var(--field-line);border-radius:6px;padding:.35rem .55rem;min-width:0;color:var(--text)}
+::placeholder{color:var(--muted);opacity:1}
+button{cursor:pointer;background:var(--panel-2);border:1px solid var(--field-line);border-radius:6px;padding:.35rem .8rem}
+button:hover:not(:disabled){background:var(--hover)}
+button:disabled{opacity:.55;cursor:not-allowed}
+button.primary,#login>button,#search>button{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+button[aria-pressed="true"]{font-weight:700;border:2px solid currentColor;background:var(--hover)}
+[hidden]{display:none!important}
+#login{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.75rem;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1rem;box-shadow:var(--shadow);max-width:560px}
+#login label{flex:1 1 260px}
+#login-error{flex-basis:100%;color:var(--bad);margin:0}
+#search{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.65rem .75rem;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1rem;box-shadow:var(--shadow)}
+#search>button{height:2.25rem}
+.quick{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin:.6rem 0}
+.quick::before{content:"处置快捷筛选：";color:var(--muted);font-size:.85rem}
+.quick button{border-radius:999px;font-size:.85rem;padding:.2rem .75rem}
+#summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.6rem;margin:.75rem 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:.55rem .75rem;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:1.4rem;line-height:1.2;font-variant-numeric:tabular-nums}
+.stat span{font-size:.8rem;color:var(--muted)}
+.stat.v-allow{border-left-color:var(--ok)}.stat.v-deny{border-left-color:var(--bad)}.stat.v-review{border-left-color:var(--warn)}.stat.v-restrict{border-left-color:var(--info)}.stat.v-total{border-left-color:var(--accent)}
+#outcome-summary{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .5rem;padding:0;list-style:none}
+#outcome-summary li{font-size:.8rem;background:var(--neutral-bg);border:1px solid var(--line);border-radius:999px;padding:.1rem .6rem}
+#outcome-summary li b{font-variant-numeric:tabular-nums;margin-left:.3rem}
+#message{margin:.5rem 0;padding:.5rem .75rem;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:.88rem}
+#message:empty{display:none}
+#message[data-state="error"]{background:var(--bad-bg);color:var(--bad)}
+#message[data-state="info"]{background:var(--neutral-bg);color:var(--muted)}
+.table-wrap{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);overflow:auto;max-height:65vh}
+.table-wrap[aria-busy="true"]{opacity:.7}
+table{border-collapse:separate;border-spacing:0;width:100%;min-width:860px}
+th,td{padding:.55rem .7rem;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+thead th{position:sticky;top:0;z-index:1;background:var(--panel-2);font-size:.82rem;color:var(--muted);font-weight:600;white-space:nowrap}
+tbody tr:nth-child(even) td{background:var(--zebra)}
+tbody tr:hover td{background:var(--hover)}
+tbody tr:last-child td{border-bottom:0}
+td.mono,code.id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem}
+td.mono{white-space:nowrap}
+code.id{color:var(--muted);margin-left:.5rem;cursor:help}
+td>button{padding:.2rem .7rem}
+td.state{text-align:center;color:var(--muted);padding:2rem 1rem}
+td.state.error{color:var(--bad)}
+.badge{display:inline-flex;align-items:center;gap:.3rem;font-size:.8rem;font-weight:600;padding:.1rem .55rem;border-radius:999px;white-space:nowrap;background:var(--neutral-bg)}
+.badge::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:currentColor}
+.badge.v-allow{color:var(--ok);background:var(--ok-bg)}.badge.v-deny{color:var(--bad);background:var(--bad-bg)}.badge.v-review{color:var(--warn);background:var(--warn-bg)}.badge.v-restrict{color:var(--info);background:var(--info-bg)}
+.pager{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:.75rem 0}
+#row-count{color:var(--muted);font-size:.85rem;margin-right:auto}
+#detail-heading{margin-top:1.5rem}
+pre,#detail{white-space:pre-wrap;word-break:break-word;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.75rem 1rem;min-height:2.5rem;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:.5rem 0}
+#detail:empty::before{content:"选择一行的“查看”以显示请求步骤。";color:var(--muted);font-family:system-ui,sans-serif}
+nav{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0 1rem}
+#overview-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}
+#overview-cards>section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.85rem 1rem;box-shadow:var(--shadow)}
+#overview-cards>section h3{margin:0 0 .3rem;font-size:.9rem;color:var(--muted)}
+#overview-cards>section p{font-size:1.3rem;font-weight:700;margin:0 0 .5rem}
+#overview-status{color:var(--muted)}
+@media (max-width:640px){.wrap{padding:.75rem .6rem 2rem}h1{font-size:1.2rem}#search{grid-template-columns:repeat(2,minmax(0,1fr))}#search>button{grid-column:1/-1}#search>label:nth-child(-n+2){grid-column:1/-1}.table-wrap{max-height:none}}
+@media (prefers-reduced-motion:no-preference){button{transition:background .12s}}
+</style></head><body><main class="wrap">
+<header class="top"><h1>本地安全事件</h1><span class="tag">只读视图</span><span class="tag">管理员</span></header><p class="note">请在独立管理浏览器会话中打开，勿与员工提交页面共用会话。</p><p class="note">只读视图；仅包含获准范围且具有可信归属的决策步骤。历史未归属记录、预览取消及无归属故障不在此视图。</p>
+<form id="login"><label>一次性查看凭据 <input id="token" type="password" autocomplete="off" required></label><button>进入</button><p id="login-error" role="alert" hidden></p></form>
+<section id="viewer" hidden><form id="search"><label>起始 UTC <input name="start" placeholder="YYYY-MM-DD HH:MM:SS"></label><label>结束 UTC（不含）<input name="end" placeholder="YYYY-MM-DD HH:MM:SS"></label><label>主体代称 <input name="principal"></label><label>来源 <input name="source"></label><label>动作 <input name="action"></label><label>裁决 <select name="decision"><option value="">全部</option><option value="allow">允许</option><option value="deny">拒绝</option><option value="review">需审核</option><option value="restrict">受限</option></select></label><label>处置 <input name="outcome"></label><button>查询</button></form>
+<p class="quick" role="group" aria-label="处置快捷筛选">
   <button type="submit" form="search" data-outcome="结果未知">结果未知</button>
   <button type="submit" form="search" data-outcome="重复请求未执行">重复请求未执行</button>
   <button type="submit" form="search" data-outcome="">清除处置筛选</button>
 </p>
-<p id="message" role="status"></p><table><thead><tr><th>UTC 时间</th><th>主体</th><th>来源</th><th>动作</th><th>裁决</th><th>步骤</th><th>处置</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table><p><button id="next" hidden>下一页</button> <button id="logout">退出</button></p>
+<section id="summary-section" aria-labelledby="summary-heading" hidden><h2 id="summary-heading">已加载事件统计</h2><p class="note">按当前已加载的行在本页计算，加载更多后自动更新。</p>
+<div id="summary" aria-live="polite"></div><ul id="outcome-summary" aria-label="按处置统计"></ul></section>
+<p id="message" role="status"></p><div class="table-wrap" id="table-wrap"><table aria-label="安全事件列表"><thead><tr><th scope="col">UTC 时间</th><th scope="col">主体</th><th scope="col">来源</th><th scope="col">动作</th><th scope="col">裁决</th><th scope="col">步骤</th><th scope="col">处置</th><th scope="col">详情</th></tr></thead><tbody id="rows"></tbody></table></div><div class="pager"><span id="row-count" aria-live="polite"></span><button id="next" class="primary" type="button" aria-controls="rows" hidden>下一页</button> <button id="logout" type="button">退出</button></div>
 <h2 id="detail-heading" tabindex="-1">请求步骤</h2>
 <button id="detail-return" type="button" hidden>返回所选审计行</button>
 <pre id="detail" role="status"></pre></section>
-<script>
+</main><script>
 const $=s=>document.querySelector(s); let cursor=null, filters={}, generation=0, loading=false;
 let exiting=false, overviewDetail, blockReview;
+let loaded=[];
+const LABELS={
+  decision:{allow:'允许',deny:'拒绝',review:'需审核',restrict:'受限'},
+  action:{submit_text:'发送文本',submit_attachment:'发送附件',DECIDED:'决策',EXECUTION_CLAIMED:'执行申领',SUCCEEDED:'执行成功',FAILED:'执行失败',UNKNOWN:'结果未知',RECOVERED_UNKNOWN:'恢复后结果未知',OPERATION_DUPLICATE:'重复请求',OPERATION_CONFLICT:'操作冲突'},
+};
+function label(group,value){
+  const text=String(value??'');
+  const table=LABELS[group]||{};
+  if(Object.prototype.hasOwnProperty.call(table,text))return table[text];
+  return /^[A-Za-z][A-Za-z0-9_.-]*$/.test(text)&&/[_.]/.test(text)?'未识别代码（'+text+'）':text;
+}
+function setMessage(text,state='warn'){const m=$('#message');m.textContent=text;m.dataset.state=state;}
+function stateRow(text,cls=''){
+  const row=document.createElement('tr'),cell=document.createElement('td');
+  cell.colSpan=8;cell.className='state '+cls;cell.textContent=text;row.append(cell);return row;
+}
+function renderSummary(){
+  const counts={allow:0,deny:0,review:0,restrict:0},outcomes=new Map();
+  for(const item of loaded){
+    if(item.decision in counts)counts[item.decision]++;
+    outcomes.set(item.outcome,(outcomes.get(item.outcome)||0)+1);
+  }
+  const stats=[['total','已加载',loaded.length],...Object.keys(counts).map(k=>[k,label('decision',k),counts[k]])];
+  $('#summary').replaceChildren(...stats.map(([k,name,n])=>{
+    const box=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');
+    box.className='stat v-'+k;b.textContent=n;s.textContent=k==='total'?'已加载事件':name;box.append(b,s);return box;
+  }));
+  $('#outcome-summary').replaceChildren(...[...outcomes].sort((a,b)=>b[1]-a[1]).map(([name,n])=>{
+    const li=document.createElement('li'),b=document.createElement('b');li.textContent=name;b.textContent=n;li.append(b);return li;
+  }));
+  $('#summary-section').hidden=!loaded.length;
+  $('#row-count').textContent=loaded.length?'已显示 '+loaded.length+' 条'+(cursor?'，还有更多':'，已全部加载'):'';
+}
 async function readResponse(url,opts={}) {
   const response=await fetch(url,{...opts,credentials:'same-origin',cache:'no-store'});
   if(!response.ok)throw Error(response.status===401?'会话已失效，请重新进入':'查询不可用或参数无效');
@@ -75,12 +184,15 @@ function createDetailView(selector,{heading,back,onReturn}={}){
 const eventDetail=createDetailView('#detail',{heading:$('#detail-heading'),back:$('#detail-return')});
 const formatSteps=steps=>steps.map(step=>[step.time,step.step,step.outcome].join(' | ')).join(' / ');
 
-$('#login').onsubmit=async e=>{e.preventDefault();let t=$('#token').value;$('#token').value='';try{await call('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})});$('#login').hidden=true;$('#viewer').hidden=false;$('#search').requestSubmit()}catch(x){alert(x.message)}};
+$('#login').onsubmit=async e=>{e.preventDefault();let t=$('#token').value;$('#token').value='';const err=$('#login-error');err.hidden=true;try{await call('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})});$('#login').hidden=true;$('#viewer').hidden=false;$('#search').requestSubmit()}catch(x){err.textContent=x.message==='会话已失效，请重新进入'?'凭据无效、已使用或已过期，请向操作者获取新的一次性凭据。':x.message;err.hidden=false;$('#token').focus()}};
 async function show(more=false){
   if(exiting||(more&&(loading||!cursor)))return;
   const listVersion=++generation;
   loading=true;
   $('#next').disabled=true;
+  $('#table-wrap').setAttribute('aria-busy','true');
+  if(!more){loaded=[];renderSummary();$('#rows').replaceChildren(stateRow('正在加载事件…'));}
+  else $('#next').textContent='正在加载…';
   try{
     const params=new URLSearchParams(filters);
     if(more)params.set('cursor',cursor);
@@ -91,29 +203,51 @@ async function show(more=false){
       const row=document.createElement('tr');
       for(const key of ['time','principal','source','action','decision','step','outcome']){
         const cell=document.createElement('td');
-        cell.textContent=item[key];
+        if(key==='decision'){
+          const badge=document.createElement('span');
+          badge.className='badge v-'+item[key];
+          badge.textContent=label('decision',item[key]);
+          badge.title=item[key];
+          cell.append(badge);
+        }else if(key==='action'){
+          cell.textContent=label('action',item[key]);
+          if(cell.textContent!==item[key])cell.title=item[key];
+        }else{
+          cell.textContent=item[key];
+          if(key==='time')cell.className='mono';
+        }
         row.append(cell);
       }
       const cell=document.createElement('td'), button=document.createElement('button');
       button.type='button';
       button.textContent='查看';
       button.setAttribute('aria-pressed','false');
+      button.setAttribute('aria-label','查看请求步骤 · '+item.time);
       button.onclick=()=>eventDetail.show(button,()=>call('/api/detail?ref='+encodeURIComponent(item.ref)),formatSteps);
       cell.append(button);
+      if(item.ref){const id=document.createElement('code');id.className='id';id.textContent=String(item.ref).slice(0,8)+'…';id.title=item.ref;cell.append(id);}
       row.append(cell);
       $('#rows').append(row);
+      loaded.push(item);
     }
     cursor=result.next_cursor;
     $('#next').hidden=!cursor;
     const empty=!more&&!cursor&&result.items.length===0;
-    if(result.limited)$('#message').textContent='已达浏览上限，请缩小时间范围。';
-    else $('#message').textContent=empty?'没有匹配的事件。'+result.coverage:result.coverage;
+    if(empty)$('#rows').replaceChildren(stateRow('没有匹配的事件。'));
+    if(result.limited)setMessage('已达浏览上限，请缩小时间范围。');
+    else setMessage(empty?'没有匹配的事件。'+result.coverage:result.coverage,'info');
+    renderSummary();
   }catch(error){
-    if(listVersion===generation)$('#message').textContent=error.message;
+    if(listVersion===generation){
+      setMessage(error.message,'error');
+      if(!more)$('#rows').replaceChildren(stateRow('无法加载事件，请检查查询条件或稍后重新查询。','error'));
+    }
   }finally{
     if(listVersion===generation){
       loading=false;
       $('#next').disabled=false;
+      $('#next').textContent='下一页';
+      $('#table-wrap').setAttribute('aria-busy','false');
     }
   }
 }
