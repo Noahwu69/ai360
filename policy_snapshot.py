@@ -29,7 +29,8 @@ def capture_policy_snapshot(agent_id, policies=None):
             "default_action": selected["default_action"],
             "tools": {
                 name: {key: settings[key] for key in (
-                    "action", "risk_level", "risk_action", "resource_required"
+                    "action", "risk_level", "risk_action", "resource_required",
+                    "risk_category"
                 ) if key in settings}
                 for name, settings in selected["tools"].items()
             },

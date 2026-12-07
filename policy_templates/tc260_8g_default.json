@@ -1,0 +1,52 @@
+{
+  "format_version": 1,
+  "template_id": "tc260-8g-default",
+  "description": "TC260-PG-20266A 8 g（含 7 d 5)）高风险操作默认模板：review=二次确认，deny=直接阻断。tools 由管理员按部署实际工具逐个声明。",
+  "categories": {
+    "stop_service": {
+      "action": "review",
+      "risk_level": "high"
+    },
+    "terminate_process": {
+      "action": "review",
+      "risk_level": "high"
+    },
+    "disk_format_overwrite": {
+      "action": "deny",
+      "risk_level": "critical"
+    },
+    "bulk_delete": {
+      "action": "review",
+      "risk_level": "critical"
+    },
+    "permission_change": {
+      "action": "review",
+      "risk_level": "high"
+    },
+    "credential_change": {
+      "action": "review",
+      "risk_level": "critical"
+    },
+    "open_port": {
+      "action": "review",
+      "risk_level": "high"
+    },
+    "firewall_rule_change": {
+      "action": "review",
+      "risk_level": "critical"
+    },
+    "system_settings_change": {
+      "action": "review",
+      "risk_level": "high"
+    },
+    "password_manager_access": {
+      "action": "deny",
+      "risk_level": "critical"
+    },
+    "payment_transfer": {
+      "action": "deny",
+      "risk_level": "critical"
+    }
+  },
+  "tools": {}
+}

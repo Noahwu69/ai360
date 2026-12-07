@@ -64,4 +64,16 @@ def validate_policy(agent_id, policy):
         ):
             return False, f"{tool_name} 的 risk_action 无效"
 
+        # TC260-PG-20266A 8 g 高风险操作：类别只能由管理员显式声明（不按工具名猜测）。
+        # 一旦声明，动作只能是二次确认（review）或更严，风险等级不得低于 high；
+        # 这条下限对任何来源的策略都生效，不只是模板生成的策略。
+        if "risk_category" in config:
+            from high_risk_taxonomy import HIGH_RISK_ACTIONS, is_category, meets_floor
+            if not is_category(config["risk_category"]):
+                return False, f"{tool_name} 的 risk_category 未知"
+            if not meets_floor(config["action"], config["risk_level"]):
+                return False, f"{tool_name} 属于高风险操作类别，动作不得弱于 review，风险等级不得低于 high"
+            if "risk_action" in config and config["risk_action"] not in HIGH_RISK_ACTIONS:
+                return False, f"{tool_name} 属于高风险操作类别，risk_action 不得弱于 review"
+
     return True, "策略结构有效"

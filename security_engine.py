@@ -62,9 +62,15 @@ def make_decision(
     risk_level = tool_policy["risk_level"]
 
     if action != "allow":
+        reason = f"工具策略要求: {action}"
+        if "risk_category" in tool_policy:
+            # 已通过校验的管理员声明类别；只用于说明原因，不参与判定。
+            from high_risk_taxonomy import CLAUSE, label_for
+            reason = (f"高风险操作（{label_for(tool_policy['risk_category'])}，"
+                      f"{CLAUSE}）: {action}")
         return {
             "decision": action,
-            "reason": f"工具策略要求: {action}",
+            "reason": reason,
             "risk_level": risk_level
         }
 

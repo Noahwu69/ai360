@@ -1,0 +1,87 @@
+{
+  "format_version": 1,
+  "template_id": "tc260-8g-example",
+  "description": "示例：在默认模板基础上，为一组演示工具逐个声明类别。工具名只是例子，部署时换成宿主注册表里真实的工具名。",
+  "categories": {
+    "stop_service": {
+      "action": "review",
+      "risk_level": "high"
+    },
+    "terminate_process": {
+      "action": "review",
+      "risk_level": "high"
+    },
+    "disk_format_overwrite": {
+      "action": "deny",
+      "risk_level": "critical"
+    },
+    "bulk_delete": {
+      "action": "review",
+      "risk_level": "critical"
+    },
+    "permission_change": {
+      "action": "review",
+      "risk_level": "high"
+    },
+    "credential_change": {
+      "action": "review",
+      "risk_level": "critical"
+    },
+    "open_port": {
+      "action": "review",
+      "risk_level": "high"
+    },
+    "firewall_rule_change": {
+      "action": "review",
+      "risk_level": "critical"
+    },
+    "system_settings_change": {
+      "action": "review",
+      "risk_level": "high"
+    },
+    "password_manager_access": {
+      "action": "deny",
+      "risk_level": "critical"
+    },
+    "payment_transfer": {
+      "action": "deny",
+      "risk_level": "critical"
+    }
+  },
+  "tools": {
+    "svc_stop": {
+      "category": "stop_service"
+    },
+    "proc_kill": {
+      "category": "terminate_process"
+    },
+    "disk_format": {
+      "category": "disk_format_overwrite"
+    },
+    "files_bulk_delete": {
+      "category": "bulk_delete"
+    },
+    "acl_set": {
+      "category": "permission_change"
+    },
+    "api_key_rotate": {
+      "category": "credential_change"
+    },
+    "port_open": {
+      "category": "open_port"
+    },
+    "fw_rule_add": {
+      "category": "firewall_rule_change"
+    },
+    "sysctl_set": {
+      "category": "system_settings_change",
+      "action": "deny"
+    },
+    "vault_read": {
+      "category": "password_manager_access"
+    },
+    "pay_transfer": {
+      "category": "payment_transfer"
+    }
+  }
+}
