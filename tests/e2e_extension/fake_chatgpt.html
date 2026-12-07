@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>假 ChatGPT（ai360 E2E 测试页）</title>
+<style>
+body{font:15px/1.6 system-ui,"PingFang SC",sans-serif;margin:0;background:#f7f7f8;color:#111}
+header{padding:12px 20px;background:#fff;border-bottom:1px solid #ddd;font-weight:600}
+main{max-width:760px;margin:0 auto;padding:20px}
+#log{min-height:220px;background:#fff;border:1px solid #ddd;border-radius:12px;padding:12px;margin-bottom:12px}
+#log .msg{background:#eef2ff;border-radius:10px;padding:6px 10px;margin:6px 0;white-space:pre-wrap}
+form{display:flex;gap:8px;align-items:flex-end;background:#fff;border:1px solid #ccc;border-radius:16px;padding:10px}
+#prompt-textarea{flex:1;min-height:48px;max-height:160px;overflow:auto;outline:none;white-space:pre-wrap}
+button{font:inherit;border-radius:999px;border:0;background:#111;color:#fff;padding:6px 14px}
+#files{font-size:13px;color:#555;margin-top:8px}
+</style></head>
+<body>
+<header>ChatGPT（测试替身页面，不是真实网站）</header>
+<main>
+  <div id="log" aria-live="polite"></div>
+  <form id="composer-form">
+    <div id="prompt-textarea" class="ProseMirror" contenteditable="true" role="textbox" aria-label="与 ChatGPT 聊天"></div>
+    <label>附件 <input id="upload" type="file" multiple></label>
+    <button id="composer-submit-button" data-testid="send-button" type="button">发送</button>
+  </form>
+  <div id="files"></div>
+</main>
+<script>
+const box = document.querySelector('#prompt-textarea');
+window.sent = []; window.uploads = [];
+function send() {
+  const text = box.innerText.trim();
+  if (!text) return;
+  window.sent.push(text);
+  const div = document.createElement('div'); div.className = 'msg'; div.textContent = text;
+  document.querySelector('#log').append(div);
+  box.textContent = '';
+}
+document.querySelector('[data-testid="send-button"]').addEventListener('click', send);
+box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+document.querySelector('#upload').addEventListener('change', (e) => {
+  for (const f of e.target.files) window.uploads.push(f.name);
+  document.querySelector('#files').textContent = '已附加：' + window.uploads.join('、');
+});
+</script>
+</body></html>

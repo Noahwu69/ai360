@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "bridgePort": {
+      "title": "本机桥接端口",
+      "description": "ai360 扩展桥接服务监听的 127.0.0.1 端口。",
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535
+    },
+    "failMode": {
+      "title": "桥接不可用时的处理",
+      "description": "enforce=阻止（默认）；warn=仅提醒，仅用于演示。",
+      "type": "string",
+      "enum": [
+        "enforce",
+        "warn"
+      ]
+    }
+  }
+}

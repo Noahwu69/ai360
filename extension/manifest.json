@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "ai360 外发检查（原型）",
+  "short_name": "ai360",
+  "version": "0.1.0",
+  "description": "在获准名单内的生成式 AI 网站上，粘贴、上传和发送前先交给本机 ai360 检测。原型，仅供演示。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtu0SvdrMZ0QDNZOHsfgSLyK82Xlq/eBopZX9CmiTQIGQipWcokRKAgrA6+IMsfAD/38mCqRUq/gwPSuVPDY6TL19841EMTZQOei8N5ypZevAylRf+D20eS0e5gwQTZ8g0R4al3MAtXZ01Ke3JHwFzv+lOjno3r31PkQLcnhzAkLWufgpr0jgoDXvH4L0dVkSbQCmek2KaAr+DAHEdekr2Dqqp2MmgW0Ij8qV+JnXepZWVj8nCZG2foCxCDapVJ5wOhqfqeB8IshkZhtnKbxpraUpG/jC3Au56+WaptwmjJVxHj8x55b3TIGOPAOLRi1WqdUINNxsSAcZFVK2432cBwIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://chat.deepseek.com/*",
+        "https://kimi.moonshot.cn/*",
+        "https://www.kimi.com/*",
+        "https://tongyi.aliyun.com/*",
+        "https://www.tongyi.com/*",
+        "https://www.doubao.com/*",
+        "https://yiyan.baidu.com/*"
+      ],
+      "js": [
+        "config.js",
+        "verdict.js",
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "ai360 外发检查",
+    "default_popup": "popup.html"
+  },
+  "storage": {
+    "managed_schema": "managed_schema.json"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
+  }
+}

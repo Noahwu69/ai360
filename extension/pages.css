@@ -1,0 +1,24 @@
+:root { color-scheme: light dark; --fg: #1e293b; --muted: #64748b; --bg: #fff; --card: #f8fafc; --line: #cbd5e1;
+  --accent: #1d4ed8; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e2e8f0; --muted: #94a3b8; --bg: #0f172a; --card: #1e293b; --line: #334155;
+  --accent: #60a5fa; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--fg); background: var(--bg); }
+main { max-width: 640px; margin: 0 auto; padding: 24px 20px 40px; }
+h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 0 0 8px; }
+.lead { color: var(--muted); margin: 0 0 18px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 0 0 14px; }
+label { display: block; margin: 0 0 10px; }
+input[type=text], input[type=number] { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); width: 12em; }
+input#code { letter-spacing: .12em; text-transform: uppercase; font-family: ui-monospace, Consolas, monospace; }
+button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:focus-visible, input:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.status { margin: 10px 0 0; min-height: 1.6em; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+fieldset { border: 0; margin: 0; padding: 0; } legend { font-weight: 600; margin-bottom: 6px; }
+fieldset label { display: flex; gap: 8px; align-items: baseline; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; } dt { color: var(--muted); white-space: nowrap; } dd { overflow-wrap: anywhere; } dd { margin: 0; }
+.popup main { width: 340px; padding: 14px 16px 16px; }
+.popup section { padding: 12px; }

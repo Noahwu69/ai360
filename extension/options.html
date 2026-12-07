@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>ai360 外发检查 · 设置</title><link rel="stylesheet" href="pages.css"></head>
+<body>
+<main>
+  <h1>ai360 外发检查（原型）</h1>
+  <p class="lead">在获准名单内的生成式 AI 网站上，粘贴、上传文件和发送之前，先交给本机 ai360 检测。检测只在这台电脑上进行。</p>
+
+  <section aria-labelledby="pair-h">
+    <h2 id="pair-h">与本机 ai360 配对</h2>
+    <p class="hint">在这台电脑上运行 <code>python extension_bridge.py --store 审计库路径</code>，终端会显示一次性配对码（10 分钟内有效、只能用一次）。</p>
+    <form id="pair-form">
+      <label>桥接端口 <input id="port" type="number" min="1024" max="65535" required></label>
+      <label>配对码 <input id="code" type="text" autocomplete="off" spellcheck="false" maxlength="12" placeholder="XXXX-XXXX" required></label>
+      <button class="primary" type="submit">配对</button>
+      <button id="unpair" type="button">解除配对</button>
+    </form>
+    <p id="pair-status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section aria-labelledby="mode-h">
+    <h2 id="mode-h">本机服务不可用时</h2>
+    <fieldset id="fail-mode">
+      <legend class="hint">桥接服务能连上时，以服务端设置的模式为准；这里只决定连不上或未配对时怎么办。</legend>
+      <label><input type="radio" name="failMode" value="enforce"> 阻止（推荐）：无法检查就不放行</label>
+      <label><input type="radio" name="failMode" value="warn"> 仅提醒（演示用）：提示后允许继续</label>
+    </fieldset>
+    <p id="mode-status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section aria-labelledby="sites-h">
+    <h2 id="sites-h">生效站点</h2>
+    <ul id="sites"></ul>
+    <p class="hint">其他网站、其他浏览器、手机和桌面客户端都不经过本扩展。员工可以在扩展管理页停用未受管的扩展，只有通过企业策略强制安装才有约束力。</p>
+  </section>
+</main>
+<script src="config.js"></script>
+<script src="options.js"></script>
+</body>
+</html>
