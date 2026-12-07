@@ -13,6 +13,7 @@ from m1_text_classification import (
 )
 from m2_csv_attachment import CSV_REDACTED_FILENAME
 from m2_tsv_attachment import TSV_REDACTED_FILENAME
+from m1_text_classification import bank_card_spans, jwt_spans
 
 REPLACEMENT = '[PRIVATE KEY REDACTED]'
 TOKEN_REPLACEMENT = '[GITHUB TOKEN REDACTED]'
@@ -26,6 +27,11 @@ _FIELD_REPLACEMENTS = {
 RULE_VERSION = 'private-key-github-contact-redaction-v13'
 CSV_REDACTION_RULE_VERSION = 'csv-contact-columns-v2'
 TSV_REDACTION_RULE_VERSION = 'tsv-contact-columns-v2'
+# Composable suffix: other detector additions can bump the base name on their
+# own line without both changes touching the same assignment.
+RULE_VERSION += '+bank-card-jwt-v1'
+JWT_REPLACEMENT = '[JWT REDACTED]'
+BANK_CARD_REPLACEMENT = '[BANK CARD REDACTED]'
 _ATTACHMENT_OUTPUTS = {'attachment': 'redacted.txt', 'csv': CSV_REDACTED_FILENAME,
                        'tsv': TSV_REDACTED_FILENAME}
 _TABLE_RULES = {'csv': CSV_REDACTION_RULE_VERSION, 'tsv': TSV_REDACTION_RULE_VERSION}
@@ -72,6 +78,8 @@ def scan_redaction(text):
         raise ValueError('no complete private key block')
     private_spans = spans
     spans = [(start, end, REPLACEMENT) for start, end in private_spans]
+    spans.extend((start, end, JWT_REPLACEMENT) for start, end, _ in jwt_spans(text))
+    spans.extend((start, end, BANK_CARD_REPLACEMENT) for start, end, _ in bank_card_spans(text))
     for token_start, token_end, _ in github_token_spans(text):
         spans.append((token_start, token_end, TOKEN_REPLACEMENT))
     for start, end, category in contact_spans(text, include_resident_id=True):

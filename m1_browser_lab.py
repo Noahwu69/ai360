@@ -35,6 +35,8 @@ _RESTRICTED_CATEGORIES = {
     ClassificationOutcome.GITHUB_APP_USER_TOKEN: "github_app_user_token",
     ClassificationOutcome.GITHUB_REFRESH_TOKEN: "github_refresh_token",
     ClassificationOutcome.GITHUB_APP_INSTALLATION_TOKEN: "github_app_installation_token",
+    ClassificationOutcome.JWT: "jwt",
+    ClassificationOutcome.BANK_CARD_NUMBER: "bank_card_number",
     ClassificationOutcome.CONTACT_PHONE: "contact_phone",
     ClassificationOutcome.CONTACT_EMAIL: "contact_email",
     ClassificationOutcome.RESIDENT_ID_FIELD: "resident_id_field",

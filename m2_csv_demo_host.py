@@ -30,11 +30,24 @@ from m2_policy_release import ReleaseStore
 from m2_policy_runtime import running
 from sqlite_store import SQLiteSecurityStore
 
+def _synthetic_token():
+    # Deterministic high-entropy synthetic token; a repeated-character body
+    # such as ghp_ + 36 * 'A' is a documentation placeholder, not a token.
+    alphabet = b'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+    number = int.from_bytes(hashlib.sha256(b'ai360 csv demo synthetic token').digest(), 'big')
+    body = bytearray()
+    for _ in range(36):
+        number, index = divmod(number, len(alphabet))
+        body.append(alphabet[index])
+    return b'ghp_' + bytes(body)
+
+
+SYNTHETIC_TOKEN = _synthetic_token()
 SAMPLES = {
     'control.csv': b'name,phone,email\nDemo,,\n',
     'phone.csv': b'name,phone,email\nDemo,13800000000,\n',
     'email.csv': b'name,phone,email\nDemo,,demo@example.invalid\n',
-    'token.csv': b'name,phone,email\nghp_' + b'A' * 36 + b',,\n',
+    'token.csv': b'name,phone,email\n' + SYNTHETIC_TOKEN + b',,\n',
 }
 CASES = (('app-a', 'control.csv', 'unmatched'),
          ('app-a', 'phone.csv', 'contact_phone'),
@@ -602,7 +615,7 @@ class CsvDemoHost:
                        and wal.st_size == 0, 'database WAL requires separate recovery')
             stage = 'seal_evidence'
             artifacts['compatibility.sqlite3'] = self.store.path.read_bytes()
-            private = [b'13800000000', b'demo@example.invalid', b'ghp_' + b'A' * 36,
+            private = [b'13800000000', b'demo@example.invalid', SYNTHETIC_TOKEN,
                        self.resume.hex().encode(), *[key.encode() for key in self.keys.values()]]
             _check(not any(value in raw for raw in artifacts.values() for value in private), 'private evidence content')
             evidence = _safe_path(self.root.parent / (self.run_id + '.evidence')); evidence.mkdir(exist_ok=False)
