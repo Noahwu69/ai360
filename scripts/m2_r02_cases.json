@@ -1,0 +1,56 @@
+{
+  "suite_id": "m2-r02-synthetic-v1",
+  "description": "R02 本机合成外发验证固定样例；仅含样例编号、序号窗口与计数，不含真实账号、密钥或外发内容。",
+  "normal_case_order": [
+    "allow-app-a",
+    "block-app-a",
+    "allow-app-b",
+    "block-app-b",
+    "unknown-receipt-app-a",
+    "duplicate-replay-app-a"
+  ],
+  "cases": [
+    {
+      "id": "allow-app-a",
+      "app_id": "app-a",
+      "state": "SUCCEEDED",
+      "window": 1,
+      "arrivals": 1
+    },
+    {
+      "id": "block-app-a",
+      "app_id": "app-a",
+      "state": "BLOCKED",
+      "window": 1,
+      "arrivals": 0
+    },
+    {
+      "id": "allow-app-b",
+      "app_id": "app-b",
+      "state": "SUCCEEDED",
+      "window": 1,
+      "arrivals": 1
+    },
+    {
+      "id": "block-app-b",
+      "app_id": "app-b",
+      "state": "BLOCKED",
+      "window": 1,
+      "arrivals": 0
+    },
+    {
+      "id": "unknown-receipt-app-a",
+      "app_id": "app-a",
+      "state": "UNKNOWN",
+      "window": 2,
+      "arrivals": 1
+    },
+    {
+      "id": "duplicate-replay-app-a",
+      "app_id": "app-a",
+      "state": "DUPLICATE",
+      "window": 2,
+      "arrivals": 0
+    }
+  ]
+}

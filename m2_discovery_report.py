@@ -125,10 +125,107 @@ def browser_evidence(raw):
     }
 
 
+R02_SUITE = SCRIPTS / "m2_r02_cases.json"
+R02_TRIAL = SCRIPTS / "m2_r02_trial.cjs"
+R02_SUITE_BUILDER = "python m2_r02_cases_build.py --write"
+_R02_SUITE_LIMIT = 64 * 1024
+_R02_SUITE_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+_R02_CASE_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+_R02_STATE = re.compile(r"[A-Z][A-Z_]{0,31}")
+
+
+class R02SuiteError(ReportError):
+    """The fixed R02 suite or verifier script is unusable; the Chinese message is for the operator."""
+
+
+def _invalid_r02_suite(reason):
+    return R02SuiteError(f"R02 固定样例文件 {R02_SUITE.name} 无效：{reason}。"
+                         f"请从仓库重新检出，或运行 {R02_SUITE_BUILDER} 重新生成。")
+
+
+def check_r02_suite(suite):
+    """Validate the fields of the fixed R02 suite that verified_r02_evidence relies on.
+
+    The suite is shared with scripts/m2_r02_trial.cjs, which may read further
+    fields of its own, so fields this report does not consume are left alone.
+    """
+    def check(condition, reason):
+        if not condition:
+            raise _invalid_r02_suite(reason)
+
+    check(type(suite) is dict, "顶层应为 JSON 对象")
+    check({"suite_id", "normal_case_order", "cases"} <= suite.keys(),
+          "缺少 suite_id、normal_case_order 或 cases")
+    check(type(suite["suite_id"]) is str and _R02_SUITE_ID.fullmatch(suite["suite_id"]),
+          "suite_id 应为 1～64 位小写字母、数字、点、下划线或连字符")
+    cases = suite["cases"]
+    check(type(cases) is list and 0 < len(cases) <= 64, "cases 应为 1～64 个样例的列表")
+    defined = set()
+    for case in cases:
+        check(type(case) is dict and type(case.get("id")) is str and _R02_CASE_ID.fullmatch(case["id"]),
+              "样例 id 应为 1～64 位小写字母、数字、下划线或连字符")
+        name = case["id"]
+        check(name not in defined, f"样例 id 重复：{name}")
+        defined.add(name)
+        state, window, arrivals = (case.get(key) for key in ("state", "window", "arrivals"))
+        check(type(state) is str and _R02_STATE.fullmatch(state), f"{name} 的 state 应为大写状态名")
+        check(type(window) is int and 1 <= window <= 16, f"{name} 的 window 应为 1～16 的整数序号")
+        # One submission per case: at most one independent arrival, and none for a
+        # blocked or duplicate request.
+        check(type(arrivals) is int and arrivals in (0, 1), f"{name} 的 arrivals 应为 0 或 1")
+        check(state not in ("BLOCKED", "DUPLICATE") or arrivals == 0,
+              f"{name} 为 {state}，arrivals 应为 0")
+        if state in REQUEST_STATES:
+            check(type(case.get("app_id")) is str and case["app_id"] in R02_TARGETS,
+                  f"{name} 的 app_id 应为 " + " 或 ".join(sorted(R02_TARGETS)))
+    order = suite["normal_case_order"]
+    check(type(order) is list and order and all(type(name) is str and name in defined for name in order)
+          and len(set(order)) == len(order),
+          "normal_case_order 应列出不重复且已定义的样例 id")
+    return suite
+
+
+def load_r02_suite():
+    """Read and validate scripts/m2_r02_cases.json with operator-facing Chinese errors."""
+    try:
+        with R02_SUITE.open("rb") as source:
+            raw = source.read(_R02_SUITE_LIMIT + 1)
+    except FileNotFoundError:
+        raise R02SuiteError(f"缺少 R02 固定样例文件 scripts/{R02_SUITE.name}（应位于 {Path(__file__).name}"
+                            f" 同目录的 scripts/ 下）。请从仓库重新检出，或运行 {R02_SUITE_BUILDER} 生成。") from None
+    except OSError:
+        raise R02SuiteError(f"无法读取 R02 固定样例文件 scripts/{R02_SUITE.name}。") from None
+    if len(raw) > _R02_SUITE_LIMIT:
+        raise _invalid_r02_suite("文件超过 64 KiB")
+    try:
+        suite = read_object(raw.decode("utf-8"))
+    except ReportError as exc:
+        raise _invalid_r02_suite("含重复字段" if "duplicate" in str(exc) else "顶层应为 JSON 对象") from None
+    except (UnicodeError, ValueError, RecursionError):
+        raise _invalid_r02_suite("不是有效的 UTF-8 JSON") from None
+    return check_r02_suite(suite)
+
+
+def check_r02_fixtures(explicit_node=None):
+    """Fail early, in Chinese, when a checked-in R02 file is absent or the suite is invalid.
+
+    A missing or untrusted Node runtime is left to run_r02_verifier, which
+    reports it first in its own words; only then is a missing script the cause.
+    """
+    load_r02_suite()
+    if not R02_TRIAL.is_file():
+        try:
+            node_runtime(explicit_node)
+        except (OSError, ReportError):
+            return
+        raise R02SuiteError(f"缺少 R02 校验脚本 scripts/{R02_TRIAL.name}，无法校验 --r02-admission 证据。"
+                            "该脚本未随当前仓库发布；不提供 --r02-admission 时仍可生成浏览器观察报告。")
+
+
 def verified_r02_evidence(raw):
     """Project the output of the checked-in R02 verifier, after it exits zero."""
     result = read_object(raw)
-    suite = read_object((SCRIPTS / "m2_r02_cases.json").read_bytes())
+    suite = load_r02_suite()
     ids = suite["normal_case_order"]
     cases = result.get("cases")
     run_id = result.get("run_id")
@@ -354,6 +451,12 @@ def main(argv=None):
     result = {"format_version": 1, "requirements": ["G01", "G03"],
               "browser": {"coverage": "unavailable", "visible_documents": None},
               "controlled_r02": {"coverage": "unavailable", "cases": None}}
+    if args.r02_admission:
+        try:
+            check_r02_fixtures(args.node_exe)
+        except R02SuiteError as exc:
+            print(f"发现报告不可用：{exc}", file=sys.stderr)
+            return 1
     try:
         if args.observation:
             result["browser"] = browser_evidence(bounded_read(args.observation[0]))
