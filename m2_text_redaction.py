@@ -8,7 +8,7 @@ from multiprocessing.connection import wait
 
 from m1_text_classification import (
     ClassificationOutcome, TextClassifier, _contains_pkcs8_private_key,
-    _contains_labeled_private_key, github_token_spans, contact_spans,
+    _contains_labeled_private_key, github_token_spans, contact_spans, cloud_key_spans,
     is_python_function_source,
 )
 from m2_csv_attachment import CSV_REDACTED_FILENAME
@@ -18,12 +18,13 @@ REPLACEMENT = '[PRIVATE KEY REDACTED]'
 TOKEN_REPLACEMENT = '[GITHUB TOKEN REDACTED]'
 PHONE_REPLACEMENT = '[PHONE REDACTED]'
 EMAIL_REPLACEMENT = '[EMAIL REDACTED]'
+API_KEY_REPLACEMENT = '[API KEY REDACTED]'
 _FIELD_REPLACEMENTS = {
     ClassificationOutcome.CONTACT_PHONE: PHONE_REPLACEMENT,
     ClassificationOutcome.CONTACT_EMAIL: EMAIL_REPLACEMENT,
     ClassificationOutcome.RESIDENT_ID_FIELD: '[RESIDENT ID REDACTED]',
 }
-RULE_VERSION = 'private-key-github-contact-redaction-v13'
+RULE_VERSION = 'private-key-github-cloud-contact-redaction-v14'
 CSV_REDACTION_RULE_VERSION = 'csv-contact-columns-v2'
 TSV_REDACTION_RULE_VERSION = 'tsv-contact-columns-v2'
 _ATTACHMENT_OUTPUTS = {'attachment': 'redacted.txt', 'csv': CSV_REDACTED_FILENAME,
@@ -74,7 +75,9 @@ def scan_redaction(text):
     spans = [(start, end, REPLACEMENT) for start, end in private_spans]
     for token_start, token_end, _ in github_token_spans(text):
         spans.append((token_start, token_end, TOKEN_REPLACEMENT))
-    for start, end, category in contact_spans(text, include_resident_id=True):
+    for start, end, _ in cloud_key_spans(text):
+        spans.append((start, end, API_KEY_REPLACEMENT))
+    for start, end, category in contact_spans(text, include_resident_id=True, include_freeform=True):
         spans.append((start, end, _FIELD_REPLACEMENTS[category]))
     # Sort outer spans first, including when intervals begin at the same offset.
     # Complete containment replaces the outer value once; partial overlap fails.

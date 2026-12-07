@@ -38,6 +38,7 @@ _RESTRICTED_CATEGORIES = {
     ClassificationOutcome.CONTACT_PHONE: "contact_phone",
     ClassificationOutcome.CONTACT_EMAIL: "contact_email",
     ClassificationOutcome.RESIDENT_ID_FIELD: "resident_id_field",
+    ClassificationOutcome.CLOUD_API_KEY: "cloud_api_key",
     ClassificationOutcome.PYTHON_FUNCTION_SOURCE: "python_function_source",
 }
 from operation_identity import TrustedOperationContext, _register_issued, fingerprint, stable_scope

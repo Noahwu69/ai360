@@ -51,6 +51,7 @@ class ClassificationOutcome(Enum):
     CONTACT_PHONE = "contact_phone"
     CONTACT_EMAIL = "contact_email"
     RESIDENT_ID_FIELD = "resident_id_field"
+    CLOUD_API_KEY = "cloud_api_key"
     PYTHON_FUNCTION_SOURCE = "python_function_source"
     TIMEOUT = "timeout"
     UNAVAILABLE = "unavailable"
@@ -75,6 +76,7 @@ _WORKER_OUTCOMES = {
     14: ClassificationOutcome.GITHUB_APP_INSTALLATION_TOKEN,
     15: ClassificationOutcome.PYTHON_FUNCTION_SOURCE,
     16: ClassificationOutcome.RESIDENT_ID_FIELD,
+    17: ClassificationOutcome.CLOUD_API_KEY,
 }
 
 
@@ -89,6 +91,80 @@ _EMAIL_DOMAIN_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?
 _EMAIL_TLD = re.compile(r"[A-Za-z]{2,63}\Z", re.ASCII)
 
 
+# Free-text contact values (not preceded by a field label). Boundaries keep the
+# matches from firing inside longer digit runs, order numbers or identifiers.
+_FREE_PHONE = re.compile(
+    r"(?<![0-9A-Za-z_.])(?:\+?86[ \t-]?)?(1[3-9][0-9](?:[ \t-]?[0-9]{4}){2})(?![0-9A-Za-z_]|\.[0-9])",
+    re.ASCII,
+)
+_FREE_EMAIL = re.compile(
+    r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}(?![A-Za-z0-9])",
+    re.ASCII,
+)
+_FREE_RESIDENT_ID = re.compile(r"(?<![0-9A-Za-z])[1-9][0-9]{16}[0-9Xx](?![0-9A-Za-z])", re.ASCII)
+_RESIDENT_ID_WEIGHTS = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
+_RESIDENT_ID_CHECK = "10X98765432"
+
+# Widely used cloud / AI platform credential formats.
+_CLOUD_KEY_PATTERNS = (
+    # OpenAI project / service-account / admin / legacy keys.
+    re.compile(r"(?<![A-Za-z0-9_-])sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])"),
+    re.compile(r"(?<![A-Za-z0-9_-])sk-[A-Za-z0-9]{48}(?![A-Za-z0-9_-])"),
+    # Anthropic.
+    re.compile(r"(?<![A-Za-z0-9_-])sk-ant-[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])"),
+    # AWS access key id (long-term and temporary).
+    re.compile(r"(?<![A-Z0-9])(?:AKIA|ASIA)[A-Z2-7]{16}(?![A-Z0-9])"),
+    # Google API key.
+    re.compile(r"(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])"),
+    # Slack bot / user / app tokens.
+    re.compile(r"(?<![A-Za-z0-9_-])xox[abprs]-[A-Za-z0-9-]{10,}(?![A-Za-z0-9_-])"),
+)
+
+
+def is_valid_resident_id(value):
+    """GB 11643-1999: 18 characters, real birth date, ISO 7064 MOD 11-2 check digit."""
+    if not _RESIDENT_ID_VALUE.fullmatch(value):
+        return False
+    import datetime
+    try:
+        birth = datetime.date(int(value[6:10]), int(value[10:12]), int(value[12:14]))
+    except ValueError:
+        return False
+    if birth.year < 1900 or birth > datetime.date.today():
+        return False
+    total = sum(int(digit) * weight for digit, weight in zip(value[:17], _RESIDENT_ID_WEIGHTS))
+    return _RESIDENT_ID_CHECK[total % 11] == value[17].upper()
+
+
+def cloud_key_spans(text):
+    """Return original-text spans of supported cloud / AI platform credentials."""
+    spans = {(match.start(), match.end())
+             for pattern in _CLOUD_KEY_PATTERNS for match in pattern.finditer(text)}
+    # sk-ant-/sk-proj- also satisfy no other pattern, but keep the outermost span only.
+    ordered = sorted(spans, key=lambda span: (span[0], -span[1]))
+    merged = []
+    for start, end in ordered:
+        if merged and start < merged[-1][1]:
+            continue
+        merged.append((start, end))
+    return tuple((start, end, ClassificationOutcome.CLOUD_API_KEY) for start, end in merged)
+
+
+def freeform_contact_spans(text, *, include_resident_id=False):
+    """Contact values that appear inside running text without a field label."""
+    spans = []
+    for match in _FREE_PHONE.finditer(text):
+        spans.append((match.start(1), match.end(1), ClassificationOutcome.CONTACT_PHONE))
+    for match in _FREE_EMAIL.finditer(text):
+        if _contact_email(match.group(0)):
+            spans.append((match.start(), match.end(), ClassificationOutcome.CONTACT_EMAIL))
+    if include_resident_id:
+        for match in _FREE_RESIDENT_ID.finditer(text):
+            if is_valid_resident_id(match.group(0)):
+                spans.append((match.start(), match.end(), ClassificationOutcome.RESIDENT_ID_FIELD))
+    return tuple(spans)
+
+
 def _contact_email(value):
     if len(value) > 254 or value.count('@') != 1:
         return False
@@ -101,7 +177,7 @@ def _contact_email(value):
             and _EMAIL_TLD.fullmatch(labels[-1]) is not None)
 
 
-def contact_spans(text, *, include_resident_id=False):
+def contact_spans(text, *, include_resident_id=False, include_freeform=False):
     """Return supported field-value spans measured in the original text.
 
     Only LF and CRLF terminate lines; a lone CR invalidates its whole LF line.
@@ -133,6 +209,12 @@ def contact_spans(text, *, include_resident_id=False):
                     spans.append((offset + match.start(2), offset + match.end(2),
                                   ClassificationOutcome.RESIDENT_ID_FIELD))
         offset += raw_length
+    if include_freeform:
+        labeled = [(start, end) for start, end, _ in spans]
+        for span in freeform_contact_spans(text, include_resident_id=include_resident_id):
+            if not any(start <= span[0] and span[1] <= end for start, end in labeled):
+                spans.append(span)
+        spans.sort(key=lambda span: (span[0], span[1]))
     return tuple(spans)
 
 
@@ -305,7 +387,11 @@ def _classify_worker(result, text, *, table_content=False):
         if _WORKER_OUTCOMES[value] in categories:
             result.value = value
             return
-    contacts = {outcome for _, _, outcome in contact_spans(text, include_resident_id=not table_content)}
+    if not table_content and cloud_key_spans(text):
+        result.value = 17
+        return
+    contacts = {outcome for _, _, outcome in contact_spans(
+        text, include_resident_id=not table_content, include_freeform=not table_content)}
     for value in (12, 13, 16):
         if _WORKER_OUTCOMES[value] in contacts:
             result.value = value
