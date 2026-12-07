@@ -1,0 +1,6 @@
+    1 root             /sbin/launchd
+  812 alice            /Applications/Ollama.app/Contents/Resources/ollama
+  905 alice            /Applications/LM Studio.app/Contents/MacOS/LM Studio
+ 1337 alice            node
+ 1400 alice            /Applications/Claude.app/Contents/MacOS/Claude
+ 1500 alice            /bin/zsh

@@ -1,0 +1,6 @@
+    1 /sbin/launchd
+  812 /Applications/Ollama.app/Contents/Resources/ollama serve
+  905 /Applications/LM Studio.app/Contents/MacOS/LM Studio
+ 1337 node /opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js --api-key {ANTHROPIC_KEY}
+ 1400 /Applications/Claude.app/Contents/MacOS/Claude
+ 1500 -zsh

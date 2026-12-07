@@ -1,0 +1,30 @@
+{
+  "registry_version": "2026-12-07.1",
+  "_说明": "资产登记表示例（TC260-PG-20266A 附录 B b 的 8 类信息）。每条记录 8 个字段都必须非空，否则 agent_discovery 报“登记不完整”。discovery_match 说明这条登记对应哪些发现：signatures 写特征库 id（agent_discovery_signatures.json），hosts 写允许的主机名（\"*\" 表示任意主机）；tools.mcp_servers 写允许的 MCP 服务器名称或包名。示例中的人员与编号均为虚构。",
+  "agents": [
+    {
+      "asset_id": "AG-2026-001",
+      "agent_info": {"name": "Claude Code（研发一组）", "purpose": "代码编写与重构辅助", "version": "2.x", "business_owner": "研发一组"},
+      "deployment": {"location": "研发终端（Windows 11 / macOS）", "hosts": ["*"]},
+      "owner": {"developer": "Anthropic", "responsible_person": "张三（示例）", "contact": "zhangsan@example.com"},
+      "model": {"provider": "Anthropic", "name": "Claude 系列", "endpoint": "api.anthropic.com", "official_endpoint": true},
+      "tools": {"mcp_servers": [{"name": "filesystem", "package": "@modelcontextprotocol/server-filesystem"}, {"name": "ai360", "package": "mcp_gateway_server.py"}]},
+      "access_control": {"allowed_resources": ["本人项目目录"], "network": "仅本机访问；经 ai360 网关调用工具"},
+      "authorization": {"approved_by": "信息安全部（示例）", "approval_id": "SP-2026-001", "valid_until": "2027-06-30"},
+      "review_records": [{"date": "2026-12-01", "reviewer": "李四（示例）", "result": "通过", "notes": "高风险操作需二次确认"}],
+      "discovery_match": {"signatures": ["claude-code"]}
+    },
+    {
+      "asset_id": "AG-2026-002",
+      "agent_info": {"name": "Ollama 本地模型服务", "purpose": "离线代码补全与问答", "version": "0.40"},
+      "deployment": {"location": "实验室工作站", "hosts": ["lab-ws-01", "lab-ws-02"]},
+      "owner": {"developer": "Ollama", "responsible_person": "王五（示例）"},
+      "model": {"provider": "本地", "name": "qwen2.5-coder:7b", "endpoint": "127.0.0.1:11434"},
+      "tools": {"mcp_servers": []},
+      "access_control": {"bind": "127.0.0.1", "network": "不开放至外部网络（指引 8 e）"},
+      "authorization": {"approved_by": "信息安全部（示例）", "approval_id": "SP-2026-002"},
+      "review_records": [{"date": "2026-11-20", "reviewer": "李四（示例）", "result": "通过"}],
+      "discovery_match": {"signatures": ["ollama"]}
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+
+Windows IP 配置
+
+    api.anthropic.com
+    ----------------------------------------
+    记录名称. . . . . . . : api.anthropic.com
+    记录类型. . . . . . . : 1
+    生存时间. . . . . . . : 120
+    数据长度. . . . . . . : 4
+    部分. . . . . . . . . : 答案
+    A (主机)记录  . . . . : 203.0.113.10
+
+    openrouter.ai
+    ----------------------------------------
+    Record Name . . . . . : openrouter.ai
+    Record Type . . . . . : 1
+    A (Host) Record . . . : 198.51.100.200
+
+    www.example.com
+    ----------------------------------------
+    Record Name . . . . . : www.example.com

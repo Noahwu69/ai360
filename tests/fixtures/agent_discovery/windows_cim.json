@@ -1,0 +1,6 @@
+[{"ProcessId":4,"Name":"System","CommandLine":null},
+ {"ProcessId":4242,"Name":"ollama.exe","CommandLine":"\"C:\\Users\\alice\\AppData\\Local\\Programs\\Ollama\\ollama.exe\" serve"},
+ {"ProcessId":6060,"Name":"codex.exe","CommandLine":"\"C:\\Users\\alice\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.exe\" --config model_provider=openai"},
+ {"ProcessId":7070,"Name":"node.exe","CommandLine":"node.exe C:\\Users\\alice\\AppData\\Roaming\\npm\\node_modules\\@modelcontextprotocol\\server-github\\dist\\index.js GITHUB_PERSONAL_ACCESS_TOKEN={GITHUB_TOKEN}"},
+ {"ProcessId":5150,"Name":"LM Studio.exe","CommandLine":null},
+ {"ProcessId":8080,"Name":"explorer.exe","CommandLine":"C:\\Windows\\Explorer.EXE"}]

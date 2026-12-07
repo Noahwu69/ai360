@@ -1,0 +1,5 @@
+COMMAND     PID   USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+ollama      812  alice    3u  IPv4 0x1a2b3c4d5e6f7081      0t0  TCP 127.0.0.1:11434 (LISTEN)
+LM\x20Stud  905  alice   41u  IPv4 0x1a2b3c4d5e6f7082      0t0  TCP *:1234 (LISTEN)
+node       1337  alice   22u  IPv4 0x1a2b3c4d5e6f7083      0t0  TCP 10.0.0.5:61001->203.0.113.10:443 (ESTABLISHED)
+Google     2001  alice   30u  IPv6 0x1a2b3c4d5e6f7084      0t0  TCP [::1]:9222 (LISTEN)

@@ -1,0 +1,624 @@
+{
+  "format_version": 1,
+  "signatures_version": "2026-12-07.1",
+  "_说明": "未审批智能体发现的特征库。只放公开、可核对的特征：进程名、命令行片段、默认端口、编辑器扩展 ID、配置文件位置与已知大模型 API 域名。每条都写了来源；verified 为 2026-12-07 表示当天对照过来源页面，其余来自厂商文档或安装包的公开命名，未在每种安装方式下实机验证。进程名比较不区分大小写，并去掉 .exe；命令行正则在小写化后的原始命令行上匹配，原始命令行只在内存中使用，不写入报告。",
+  "agents": [
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "category": "coding_agent",
+      "process_names": [
+        "claude"
+      ],
+      "cmdline_patterns": [
+        "@anthropic-ai[\\\\/]claude-code",
+        "[\\\\/]\\.claude[\\\\/]local[\\\\/]",
+        "[\\\\/]\\.local[\\\\/]bin[\\\\/]claude(\\s|$)"
+      ],
+      "exclude_patterns": [
+        "claude\\.app[\\\\/]",
+        "anthropicclaude",
+        "claude helper",
+        "[\\\\/]claude[\\\\/]app-[0-9]"
+      ],
+      "extension_ids": [
+        "anthropic.claude-code"
+      ],
+      "source": "https://code.claude.com/docs/en/setup （npm 包 @anthropic-ai/claude-code，命令 claude）",
+      "verified": null
+    },
+    {
+      "id": "claude-desktop",
+      "name": "Claude Desktop",
+      "category": "ai_desktop_app",
+      "process_names": [],
+      "cmdline_patterns": [
+        "claude\\.app[\\\\/]contents[\\\\/]macos[\\\\/]claude",
+        "anthropicclaude[\\\\/]",
+        "[\\\\/]claude[\\\\/]app-[0-9][^\\\\/]*[\\\\/]claude(\\.exe)?"
+      ],
+      "source": "https://modelcontextprotocol.io/quickstart/user （Claude Desktop 安装位置与配置文件）",
+      "verified": null
+    },
+    {
+      "id": "codex-cli",
+      "name": "OpenAI Codex CLI",
+      "category": "coding_agent",
+      "process_names": [
+        "codex"
+      ],
+      "cmdline_patterns": [
+        "@openai[\\\\/]codex"
+      ],
+      "extension_ids": [
+        "openai.chatgpt"
+      ],
+      "source": "https://developers.openai.com/codex/cli （npm 包 @openai/codex，命令 codex）",
+      "verified": null
+    },
+    {
+      "id": "gemini-cli",
+      "name": "Gemini CLI",
+      "category": "coding_agent",
+      "process_names": [
+        "gemini"
+      ],
+      "cmdline_patterns": [
+        "@google[\\\\/]gemini-cli"
+      ],
+      "extension_ids": [
+        "google.gemini-cli-vscode-ide-companion",
+        "google.geminicodeassist"
+      ],
+      "source": "https://github.com/google-gemini/gemini-cli （npm 包 @google/gemini-cli，命令 gemini）",
+      "verified": null
+    },
+    {
+      "id": "github-copilot",
+      "name": "GitHub Copilot（CLI / 语言服务器 / 编辑器扩展）",
+      "category": "coding_agent",
+      "process_names": [
+        "copilot-language-server",
+        "copilot"
+      ],
+      "cmdline_patterns": [
+        "@github[\\\\/]copilot",
+        "copilot-language-server",
+        "github\\.copilot-chat-[0-9]"
+      ],
+      "extension_ids": [
+        "github.copilot",
+        "github.copilot-chat"
+      ],
+      "source": "https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli （npm 包 @github/copilot）；https://www.npmjs.com/package/@github/copilot-language-server",
+      "verified": null,
+      "name_confidence": "medium"
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "category": "ai_ide",
+      "process_names": [
+        "cursor"
+      ],
+      "cmdline_patterns": [
+        "cursor\\.app[\\\\/]contents[\\\\/]macos[\\\\/]cursor",
+        "[\\\\/]programs[\\\\/]cursor[\\\\/]cursor(\\.exe)?",
+        "cursor-agent"
+      ],
+      "source": "https://cursor.com/docs （安装后的可执行文件名 Cursor / Cursor.exe；CLI cursor-agent）",
+      "verified": null
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf / Devin Desktop",
+      "category": "ai_ide",
+      "process_names": [
+        "windsurf"
+      ],
+      "cmdline_patterns": [
+        "windsurf\\.app[\\\\/]contents",
+        "[\\\\/]programs[\\\\/]windsurf[\\\\/]"
+      ],
+      "source": "https://docs.devin.ai/windsurf/plugins/cascade/mcp （2026-06 起更名 Devin Desktop）",
+      "verified": "2026-12-07"
+    },
+    {
+      "id": "cline",
+      "name": "Cline",
+      "category": "coding_agent",
+      "process_names": [
+        "cline"
+      ],
+      "cmdline_patterns": [
+        "node_modules[\\\\/]cline[\\\\/]"
+      ],
+      "extension_ids": [
+        "saoudrizwan.claude-dev"
+      ],
+      "source": "https://docs.cline.bot/mcp/mcp-overview （CLI 与 VS Code 扩展 saoudrizwan.claude-dev）",
+      "verified": "2026-12-07"
+    },
+    {
+      "id": "roo-code",
+      "name": "Roo Code",
+      "category": "coding_agent",
+      "process_names": [],
+      "cmdline_patterns": [],
+      "extension_ids": [
+        "rooveterinaryinc.roo-cline"
+      ],
+      "source": "https://marketplace.visualstudio.com/items?itemName=RooVeterinaryInc.roo-cline",
+      "verified": null
+    },
+    {
+      "id": "continue",
+      "name": "Continue",
+      "category": "coding_agent",
+      "process_names": [
+        "cn"
+      ],
+      "cmdline_patterns": [
+        "@continuedev[\\\\/]cli"
+      ],
+      "extension_ids": [
+        "continue.continue"
+      ],
+      "name_confidence": "low",
+      "source": "https://docs.continue.dev （VS Code 扩展 Continue.continue；CLI @continuedev/cli，命令 cn）",
+      "verified": null
+    },
+    {
+      "id": "aider",
+      "name": "Aider",
+      "category": "coding_agent",
+      "process_names": [
+        "aider"
+      ],
+      "cmdline_patterns": [
+        "(^|\\s)-m\\s+aider(\\s|$)",
+        "[\\\\/]aider(\\.exe)?(\\s|$)",
+        "aider-chat"
+      ],
+      "source": "https://aider.chat/docs/install.html （pip 包 aider-chat / aider-install，命令 aider）",
+      "verified": null
+    },
+    {
+      "id": "openhands",
+      "name": "OpenHands",
+      "category": "coding_agent",
+      "process_names": [
+        "openhands"
+      ],
+      "cmdline_patterns": [
+        "all-hands-ai[\\\\/]openhands",
+        "openhands\\.server",
+        "(^|\\s)-m\\s+openhands"
+      ],
+      "ports": [
+        {
+          "port": 3000,
+          "confidence": "low",
+          "corroborate_only": true
+        }
+      ],
+      "source": "https://docs.all-hands.dev （Docker 镜像 docker.all-hands.dev/all-hands-ai/openhands，默认 Web 端口 3000）",
+      "verified": null
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "category": "coding_agent",
+      "process_names": [
+        "opencode"
+      ],
+      "cmdline_patterns": [
+        "opencode-ai"
+      ],
+      "source": "https://opencode.ai/docs （npm 包 opencode-ai，命令 opencode）",
+      "verified": null
+    },
+    {
+      "id": "goose",
+      "name": "Goose（Block）",
+      "category": "coding_agent",
+      "process_names": [
+        "goose",
+        "goosed"
+      ],
+      "cmdline_patterns": [],
+      "name_confidence": "medium",
+      "source": "https://block.github.io/goose/docs/getting-started/installation （命令 goose，后台 goosed）",
+      "verified": null
+    },
+    {
+      "id": "agent-frameworks",
+      "name": "本地智能体框架开发服务（LangGraph / AutoGen Studio / CrewAI）",
+      "category": "agent_framework",
+      "process_names": [
+        "autogenstudio"
+      ],
+      "cmdline_patterns": [
+        "langgraph(\\.exe)?\\s+(dev|up)(\\s|$)",
+        "autogenstudio\\s+ui",
+        "crewai(\\.exe)?\\s+run(\\s|$)"
+      ],
+      "name_confidence": "medium",
+      "source": "https://langchain-ai.github.io/langgraph/cloud/reference/cli/ ；https://microsoft.github.io/autogen/stable/user-guide/autogenstudio-user-guide/ ；https://docs.crewai.com",
+      "verified": null
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "category": "local_llm_server",
+      "process_names": [
+        "ollama",
+        "ollama app",
+        "ollama_llama_server"
+      ],
+      "cmdline_patterns": [
+        "ollama(\\.exe)?\\s+serve"
+      ],
+      "ports": [
+        {
+          "port": 11434,
+          "confidence": "medium"
+        }
+      ],
+      "source": "https://docs.ollama.com/faq （默认绑定 127.0.0.1:11434）",
+      "verified": "2026-12-07"
+    },
+    {
+      "id": "lm-studio",
+      "name": "LM Studio",
+      "category": "local_llm_server",
+      "process_names": [
+        "lm studio",
+        "lms",
+        "llmster"
+      ],
+      "cmdline_patterns": [
+        "lm studio\\.app[\\\\/]",
+        "[\\\\/]lm-studio[\\\\/]",
+        "[\\\\/]lm studio[\\\\/]"
+      ],
+      "ports": [
+        {
+          "port": 1234,
+          "confidence": "low"
+        }
+      ],
+      "source": "https://lmstudio.ai/docs/developer/rest/quickstart （默认 localhost:1234）",
+      "verified": "2026-12-07",
+      "name_confidence": "medium"
+    },
+    {
+      "id": "jan",
+      "name": "Jan",
+      "category": "local_llm_server",
+      "process_names": [
+        "jan"
+      ],
+      "cmdline_patterns": [
+        "jan\\.app[\\\\/]contents",
+        "[\\\\/]programs[\\\\/]jan[\\\\/]"
+      ],
+      "name_confidence": "medium",
+      "ports": [
+        {
+          "port": 1337,
+          "confidence": "low"
+        }
+      ],
+      "source": "https://docs.jan.ai/desktop/api-server （默认 127.0.0.1:1337）",
+      "verified": "2026-12-07"
+    },
+    {
+      "id": "gpt4all",
+      "name": "GPT4All",
+      "category": "local_llm_server",
+      "process_names": [
+        "gpt4all"
+      ],
+      "cmdline_patterns": [
+        "gpt4all[\\\\/]bin[\\\\/]chat",
+        "gpt4all\\.app[\\\\/]"
+      ],
+      "ports": [
+        {
+          "port": 4891,
+          "confidence": "medium"
+        }
+      ],
+      "source": "https://docs.gpt4all.io/gpt4all_api_server/home.html （默认端口 4891）",
+      "verified": "2026-12-07"
+    },
+    {
+      "id": "llama-cpp",
+      "name": "llama.cpp server",
+      "category": "local_llm_server",
+      "process_names": [
+        "llama-server"
+      ],
+      "cmdline_patterns": [
+        "llama-server",
+        "llama_cpp\\.server"
+      ],
+      "ports": [
+        {
+          "port": 8080,
+          "confidence": "low",
+          "corroborate_only": true
+        }
+      ],
+      "source": "https://github.com/ggml-org/llama.cpp/tree/master/tools/server （默认 8080，端口过于通用，仅用于与进程互证）",
+      "verified": null
+    },
+    {
+      "id": "vllm",
+      "name": "vLLM",
+      "category": "local_llm_server",
+      "process_names": [
+        "vllm"
+      ],
+      "cmdline_patterns": [
+        "vllm(\\.exe)?\\s+serve",
+        "vllm\\.entrypoints"
+      ],
+      "ports": [
+        {
+          "port": 8000,
+          "confidence": "low",
+          "corroborate_only": true
+        }
+      ],
+      "source": "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html （默认 8000，仅用于与进程互证）",
+      "verified": null
+    },
+    {
+      "id": "localai",
+      "name": "LocalAI",
+      "category": "local_llm_server",
+      "process_names": [
+        "local-ai"
+      ],
+      "cmdline_patterns": [
+        "localai[\\\\/]localai",
+        "local-ai(\\.exe)?\\s+run"
+      ],
+      "ports": [
+        {
+          "port": 8080,
+          "confidence": "low",
+          "corroborate_only": true
+        }
+      ],
+      "source": "https://localai.io/basics/getting_started/ （默认 8080，仅用于与进程互证）",
+      "verified": null
+    },
+    {
+      "id": "text-generation-webui",
+      "name": "text-generation-webui",
+      "category": "local_llm_server",
+      "process_names": [],
+      "cmdline_patterns": [
+        "text-generation-webui"
+      ],
+      "ports": [
+        {
+          "port": 7860,
+          "confidence": "low",
+          "corroborate_only": true
+        },
+        {
+          "port": 5000,
+          "confidence": "low",
+          "corroborate_only": true
+        }
+      ],
+      "source": "https://github.com/oobabooga/text-generation-webui （Web 7860，API 5000，仅用于与进程互证）",
+      "verified": null
+    },
+    {
+      "id": "open-webui",
+      "name": "Open WebUI",
+      "category": "local_llm_server",
+      "process_names": [
+        "open-webui"
+      ],
+      "cmdline_patterns": [
+        "open-webui(\\.exe)?\\s+serve",
+        "open_webui"
+      ],
+      "ports": [
+        {
+          "port": 3000,
+          "confidence": "low",
+          "corroborate_only": true
+        }
+      ],
+      "source": "https://docs.openwebui.com （Docker 示例映射 3000，pip 方式默认 8080）",
+      "verified": null
+    },
+    {
+      "id": "mcp-server-process",
+      "name": "本地 MCP 服务器进程",
+      "category": "mcp_server",
+      "process_names": [],
+      "cmdline_patterns": [
+        "(?P<pkg>@modelcontextprotocol[\\\\/]server-[a-z0-9._-]+)",
+        "(?P<pkg>@playwright[\\\\/]mcp)",
+        "(?P<pkg>@upstash[\\\\/]context7-mcp)",
+        "(?<![a-z0-9_-])(?P<pkg>mcp-server-[a-z0-9._-]+)",
+        "(?<![a-z0-9_-])(?P<pkg>[a-z0-9._-]+-mcp-server)(?![a-z0-9_-])",
+        "(?<![a-z0-9_-])(?P<pkg>mcp-remote|supergateway|mcp-proxy)(?![a-z0-9_-])",
+        "(?<![a-z0-9_-])(?P<pkg>fastmcp)\\s+run"
+      ],
+      "source": "https://modelcontextprotocol.io/examples （官方参考服务器以 npx @modelcontextprotocol/server-* 或 uvx mcp-server-* 启动）",
+      "verified": null
+    }
+  ],
+  "llm_api_domains": [
+    {
+      "provider": "OpenAI",
+      "domains": [
+        "api.openai.com"
+      ],
+      "kind": "official",
+      "source": "https://platform.openai.com/docs/api-reference"
+    },
+    {
+      "provider": "Anthropic",
+      "domains": [
+        "api.anthropic.com"
+      ],
+      "kind": "official",
+      "source": "https://docs.anthropic.com/en/api/overview"
+    },
+    {
+      "provider": "Google Gemini",
+      "domains": [
+        "generativelanguage.googleapis.com"
+      ],
+      "kind": "official",
+      "shared_ip": true,
+      "source": "https://ai.google.dev/api"
+    },
+    {
+      "provider": "Mistral",
+      "domains": [
+        "api.mistral.ai"
+      ],
+      "kind": "official",
+      "source": "https://docs.mistral.ai/api/"
+    },
+    {
+      "provider": "Cohere",
+      "domains": [
+        "api.cohere.com",
+        "api.cohere.ai"
+      ],
+      "kind": "official",
+      "source": "https://docs.cohere.com/reference/about"
+    },
+    {
+      "provider": "Groq",
+      "domains": [
+        "api.groq.com"
+      ],
+      "kind": "official",
+      "source": "https://console.groq.com/docs/api-reference"
+    },
+    {
+      "provider": "xAI",
+      "domains": [
+        "api.x.ai"
+      ],
+      "kind": "official",
+      "source": "https://docs.x.ai/docs/api-reference"
+    },
+    {
+      "provider": "GitHub Copilot",
+      "domains": [
+        "api.githubcopilot.com",
+        "copilot-proxy.githubusercontent.com"
+      ],
+      "kind": "official",
+      "source": "https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/manage-access/configure-network-settings"
+    },
+    {
+      "provider": "DeepSeek",
+      "domains": [
+        "api.deepseek.com"
+      ],
+      "kind": "official",
+      "source": "https://api-docs.deepseek.com/"
+    },
+    {
+      "provider": "月之暗面 Kimi",
+      "domains": [
+        "api.moonshot.cn",
+        "api.moonshot.ai"
+      ],
+      "kind": "official",
+      "source": "https://platform.moonshot.cn/docs"
+    },
+    {
+      "provider": "智谱 GLM",
+      "domains": [
+        "open.bigmodel.cn"
+      ],
+      "kind": "official",
+      "source": "https://open.bigmodel.cn/dev/api"
+    },
+    {
+      "provider": "阿里云百炼 / 通义",
+      "domains": [
+        "dashscope.aliyuncs.com",
+        "dashscope-intl.aliyuncs.com"
+      ],
+      "kind": "official",
+      "source": "https://help.aliyun.com/zh/model-studio/"
+    },
+    {
+      "provider": "百度千帆",
+      "domains": [
+        "qianfan.baidubce.com",
+        "aip.baidubce.com"
+      ],
+      "kind": "official",
+      "source": "https://cloud.baidu.com/doc/qianfan-api/index.html"
+    },
+    {
+      "provider": "火山方舟 / 豆包",
+      "domains": [
+        "ark.cn-beijing.volces.com"
+      ],
+      "kind": "official",
+      "source": "https://www.volcengine.com/docs/82379"
+    },
+    {
+      "provider": "腾讯混元",
+      "domains": [
+        "hunyuan.tencentcloudapi.com",
+        "api.hunyuan.cloud.tencent.com"
+      ],
+      "kind": "official",
+      "source": "https://cloud.tencent.com/document/product/1729"
+    },
+    {
+      "provider": "MiniMax",
+      "domains": [
+        "api.minimaxi.com",
+        "api.minimax.chat",
+        "api.minimax.io"
+      ],
+      "kind": "official",
+      "source": "https://platform.minimaxi.com/document"
+    },
+    {
+      "provider": "硅基流动 SiliconFlow",
+      "domains": [
+        "api.siliconflow.cn"
+      ],
+      "kind": "aggregator",
+      "source": "https://docs.siliconflow.cn/"
+    },
+    {
+      "provider": "OpenRouter",
+      "domains": [
+        "openrouter.ai"
+      ],
+      "kind": "aggregator",
+      "source": "https://openrouter.ai/docs/api-reference/overview"
+    },
+    {
+      "provider": "Together AI",
+      "domains": [
+        "api.together.xyz"
+      ],
+      "kind": "aggregator",
+      "source": "https://docs.together.ai/reference"
+    }
+  ]
+}
