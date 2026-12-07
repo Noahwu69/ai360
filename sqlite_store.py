@@ -231,6 +231,19 @@ def _validate_existing_v3(con: sqlite3.Connection) -> None:
         raise SecurityStoreError('SQLite authority foreign key check failed')
 
 
+# Fixed vocabulary for pre-request rejections. Only these constant codes are
+# written; no caller-supplied identifiers or payload content ever reach the row.
+GATEWAY_REJECTION_CODES = frozenset({
+    "UNTRUSTED_LOCAL_BINDING", "INVALID_AGENT_INTENT", "UNKNOWN_TOOL",
+    "MISSING_RESOURCE", "UNTRUSTED_BUSINESS_OPERATION", "OPERATION_INTENT_CONFLICT",
+})
+REJECTION_DIAGNOSTIC_CODES = frozenset({
+    "DECISION_ERROR", "EVENT_BINDING_INVALID",
+    "CLASSIFICATION_TIMEOUT", "CLASSIFICATION_UNAVAILABLE",
+    "CLASSIFICATION_ERROR", "CLASSIFICATION_INDETERMINATE",
+}) | GATEWAY_REJECTION_CODES
+
+
 class SQLiteSecurityStore:
     """Short-lived transactions, SQLite-enforced uniqueness across processes.
 
@@ -634,9 +647,7 @@ class SQLiteSecurityStore:
         It deliberately avoids user-supplied IDs to prevent FK violations and
         accidental recording of sensitive unvalidated content.
         """
-        if reason_code not in {"DECISION_ERROR", "EVENT_BINDING_INVALID",
-                               "CLASSIFICATION_TIMEOUT", "CLASSIFICATION_UNAVAILABLE",
-                               "CLASSIFICATION_ERROR", "CLASSIFICATION_INDETERMINATE"}:
+        if reason_code not in REJECTION_DIAGNOSTIC_CODES:
             raise SecurityStoreError("unsupported rejection diagnostic")
         with self._connection(write=True) as con:
             self._require_schema(con)

@@ -15,7 +15,7 @@ from behavior_event import create_event, validate_event
 from event_processor import ProcessingContext
 from event_registry import create_default_registry
 from secure_runtime import process_secure_event
-from sqlite_store import SQLiteSecurityStore
+from sqlite_store import GATEWAY_REJECTION_CODES, SQLiteSecurityStore
 from tool_registry import MockToolRegistry, default_mock_tools
 from operation_identity import TrustedOperationContext, fingerprint, stable_scope, _register_issued, is_issued
 from agent_request import valid_id
@@ -80,9 +80,23 @@ class ToolGateway:
         self._operations[handle] = _register_issued(context)
         return handle
 
-    @staticmethod
-    def _reject(reason: str, *, event_id=None, request_id=None) -> GatewayResult:
-        return GatewayResult(request_id, event_id, "deny", "rejected", False, False, reason, "not_executed")
+    def _reject(self, reason: str, *, event_id=None, request_id=None) -> GatewayResult:
+        """Deny before any request row exists, keeping a bounded audit trail.
+
+        Only the constant reason code is written (no intent fields, resource or
+        caller IDs), so a rejected attempt is visible to auditors without
+        persisting unvalidated input. Recording is best effort: a store failure
+        never turns a rejection into anything other than "not_executed".
+        """
+        audit_saved = False
+        if reason in GATEWAY_REJECTION_CODES:
+            try:
+                if self._store.path.is_file():
+                    self._store.record_rejection_diagnostic(reason)
+                    audit_saved = True
+            except Exception:
+                audit_saved = False
+        return GatewayResult(request_id, event_id, "deny", "rejected", False, audit_saved, reason, "not_executed")
 
     @staticmethod
     def _redacted_replay(event_id: str, request_id: str) -> GatewayResult:
